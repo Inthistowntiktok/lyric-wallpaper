@@ -76,8 +76,24 @@ if (-not (Test-Path "$env:SystemRoot\System32\msvcp140.dll") -and (Get-Command w
 Step 'Copying the app'
 New-Item -ItemType Directory -Force $App | Out-Null
 ##FILES##
-$maps = Join-Path $PSScriptRoot 'worlds'
-if (Test-Path $maps) { Copy-Item $maps $App -Recurse -Force }
+
+Step 'Downloading the planet pictures (about 40 MB)'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$maps = Join-Path $App 'worlds'
+New-Item -ItemType Directory -Force $maps | Out-Null
+# each picture comes from this exact version of the project and must match its fingerprint
+$from = 'https://raw.githubusercontent.com/Inthistowntiktok/lyric-wallpaper/##COMMIT##/src/worlds/'
+foreach ($line in @'
+##MAPS##
+'@ -split '\r?\n') {
+    $hash, $name = $line -split ' ', 2
+    if (-not $name) { continue }
+    $file = Join-Path $maps $name
+    for ($try = 1; -not (Test-Path $file) -or (Get-FileHash $file -Algorithm SHA256).Hash -ne $hash; $try++) {
+        if ($try -gt 4) { throw "The picture $name could not be downloaded. Check your internet and run this again." }
+        try { Invoke-WebRequest ($from + $name) -OutFile $file -UseBasicParsing } catch { Start-Sleep -Seconds (2 * $try) }
+    }
+}
 Step 'Installing the speech tools'
 $venv = Join-Path $App 'venv'
 $vpy = Join-Path $venv 'Scripts\python.exe'

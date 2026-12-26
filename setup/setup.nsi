@@ -21,7 +21,7 @@ VIAddVersionKey LegalCopyright "Third-party credits: see LICENSES.txt"
 !define MUI_UNICON "setup.ico"
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TITLE "Install ${NAME}"
-!define MUI_WELCOMEPAGE_TEXT "Play songs with animated lyrics over planets and a black hole.$\r$\n$\r$\nBefore you start:$\r$\n$\r$\n- Close ${NAME} if it is open.$\r$\n- You need about 10 GB free and an internet connection.$\r$\n- It downloads about 5 GB with an NVIDIA graphics card, or about 2 GB without one. Songs take longer to get ready without one.$\r$\n$\r$\nThe downloads come from Python, PyPI, Hugging Face and, for NVIDIA cards, NVIDIA's own packages under NVIDIA's license. Only use music you have the right to use.$\r$\n$\r$\nA second window shows the downloads. Leave it open until it closes by itself."
+!define MUI_WELCOMEPAGE_TEXT "Play songs with animated lyrics over planets and a black hole.$\r$\n$\r$\nBefore you start:$\r$\n$\r$\n- Close ${NAME} if it is open.$\r$\n- You need about 10 GB free and an internet connection.$\r$\n- It downloads about 5 GB with an NVIDIA graphics card, or about 2 GB without one. Songs take longer to get ready without one.$\r$\n$\r$\nThe downloads come from Python, PyPI, Hugging Face, this project's GitHub page and, for NVIDIA cards, NVIDIA's own packages under NVIDIA's license. Only use music you have the right to use.$\r$\n$\r$\nA second window shows the downloads. Leave it open until it closes by itself."
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_TITLE "${NAME} is ready"
@@ -47,9 +47,6 @@ FunctionEnd
 Section
   InitPluginsDir
   File "/oname=$PLUGINSDIR\install.ps1" "install.ps1"
-  SetOutPath "$PLUGINSDIR\worlds"
-  File "../src/worlds/*.*"
-  SetOutPath $PLUGINSDIR
   File "/oname=$PLUGINSDIR\LyricWallpaper.exe" "LyricWallpaper.exe"
   DetailPrint "Downloading and installing. Progress is in the other window."
   ClearErrors
