@@ -2,6 +2,8 @@
 
 A free, open source Windows app that plays your own music and lights up every word in time, over a moving world.
 
+Website: https://lyric-wallpaper.netlify.app
+
 Download it from [Releases](https://github.com/Inthistowntiktok/lyric-wallpaper/releases/latest). It needs Windows 10 or 11 (64-bit) and about 10 GB free.
 
 ## What is here
