@@ -1,5 +1,5 @@
 """Lyric Wallpaper: a small local app. Songs are turned into timed lyrics on this PC."""
-import atexit, difflib, hashlib, json, mimetypes, os, re, secrets, shutil, struct, subprocess, sys, tempfile, threading, time, traceback, unicodedata, webbrowser
+import atexit, base64, difflib, hashlib, json, mimetypes, os, re, secrets, shutil, struct, subprocess, sys, tempfile, threading, time, traceback, unicodedata, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
@@ -579,7 +579,7 @@ class Web(BaseHTTPRequestHandler):
             if u.path == "/fix":
                 job = JOBS[data["id"]]
                 text = str(data["text"])[:60000]
-                if len(re.findall(r"(?m)^\s*\[\d+:\d+(?:\.\d+)?\]\s*\S", text)) >= 5:  # already timed
+                if data.get("timed") or len(re.findall(r"(?m)^\s*\[\d+:\d+(?:\.\d+)?\]\s*\S", text)) >= 5:  # already timed
                     job["lrc"] = text
                 else:
                     job["lrc"] = to_lrc(align(text, job["words"]), job["name"], job.get("lang"))
@@ -645,6 +645,12 @@ def to_front():
             u.SetForegroundWindow(ctypes.c_void_p(w))
 
 
+# the largest picture that is on screen right now
+BIG_PICTURE = """(()=>{let best='',size=0;for(const i of document.images){const r=i.getBoundingClientRect(),
+w=Math.min(r.right,innerWidth)-Math.max(r.left,0),h=Math.min(r.bottom,innerHeight)-Math.max(r.top,0);
+if(w>90&&h>90&&w*h>size&&i.naturalWidth>90){size=w*h;best=i.currentSrc||i.src}}return best})()"""
+
+
 class Pane:
     """A web page shown inside the app's own window: a second Windows web view laid over the area the page marks out.
     It has no link to the app at all. The app reads from it only when a button is pressed."""
@@ -703,6 +709,11 @@ class Pane:
         def do():
             self.ctl.Visible = False
             self.form.browser.webview.Focus()
+        self.ui(do)
+
+    def zoom(self, size):
+        def do():
+            self.ctl.ZoomFactor = float(size)
         self.ui(do)
 
     def nav(self, step):
@@ -799,7 +810,7 @@ class WebSearch:
         from webview.menu import MenuAction
         self.win = self.webview.create_window("Web search", url, width=1000, height=760, min_size=(480, 400), text_select=True, menu=[
             MenuAction("< Back", lambda: self.win.run_js("history.back()")),
-            MenuAction("Use selected lyrics", self.lyrics)])
+            MenuAction("Use selected lyrics", self.lyrics), MenuAction("Use picture", self.picture)])
         self.win.events.closed += self.gone
 
     def gone(self):
@@ -832,6 +843,55 @@ class WebSearch:
             return self.tell("Drag over the lyrics to highlight them first.")
         self.send("useLyrics", text[:60000])
 
+    def picture(self):
+        src = self.page(BIG_PICTURE) or ""
+        try:
+            if src.startswith("https://"):
+                body, kind = fetch(src)
+                src = f"data:{kind};base64," + base64.b64encode(body).decode()
+            if not re.match(r"data:image/(png|jpeg|webp|gif|avif);base64,", src):
+                raise ValueError
+        except (OSError, ValueError):
+            return self.tell("That picture could not be used. Click a picture to make it bigger, or try another one.")
+        self.send("useCover", src)
+
+    def video(self):
+        """Play the open YouTube video small, in YouTube's own player. The app only asks the page how far along it is."""
+        info = self.pane.run_js(VIDEO) if self.pane else None
+        if not info:
+            return self.tell("Open a YouTube video first, then click Play video.")
+        title = re.sub(r"^\(\d+\)\s*|\s*- YouTube$", "", str(info["title"])).strip()
+        title = re.sub(r"\s*[(\[][^)\]]*(official|lyric|audio|video|visuali[sz]er|remaster|hd|4k)[^)\]]*[)\]]", "", title, flags=re.I).strip()[:200] or "Video"
+        by = re.sub(r"\s*- Topic$|VEVO$", "", str(info["by"] or "")).strip()[:120]
+        key = "yt-" + info["id"]
+        job = live_find(title, by, key)
+        self.main.run_js("watchVideo(" + json.dumps({"id": info["id"], "key": key, "title": title, "by": by, "dur": info["dur"] or 0,
+                                                     "lrc": job["lrc"], "saved": (CACHE / (key + ".cover")).exists()}) + ")")
+
+    def playing(self):
+        return self.pane.run_js(PLAYING) if self.pane else None
+
+    def control(self, what, pos=0):
+        if self.pane and what in ("toggle", "play", "seek"):
+            act = {"toggle": "v.paused?v.play():v.pause()", "play": "v.play()", "seek": f"v.currentTime={max(0.0, float(pos))}"}[what]
+            # adverts are left alone
+            self.pane.run_js("(()=>{const v=document.querySelector('video');if(v&&!document.querySelector('.ad-showing')){" + act + "}})()")
+
+    def zoom(self, size):
+        if self.pane:
+            self.pane.zoom(min(1.0, max(0.25, float(size))))
+            if size < 1:
+                self.pane.run_js("scrollTo(0,0)")
+
+
+VIDEO_ID = "/(^|\\.)youtube\\.com$/.test(location.hostname)&&((location.pathname==='/watch'&&new URLSearchParams(location.search).get('v')||'').match(/^[\\w-]{11}$/)||[])[0]"
+VIDEO = ("(()=>{const id=" + VIDEO_ID + ",v=document.querySelector('video');if(!id||!v)return null;"
+         "const c=document.querySelector('ytd-watch-metadata ytd-channel-name a, #owner ytd-channel-name a');"
+         "return{id,title:document.title,by:c?c.textContent.trim():'',dur:isFinite(v.duration)?v.duration:0}})()")
+PLAYING = ("(()=>{const id=" + VIDEO_ID + ",v=document.querySelector('video');if(!id||!v)return null;"
+           "return{id,pos:v.currentTime,dur:isFinite(v.duration)?v.duration:0,playing:!v.paused&&!v.ended&&v.readyState>2,ad:!!document.querySelector('.ad-showing')}})()")
+
+
 
 def app_window(url):
     """The app's own window. Raises if the window library or Windows' web engine is missing."""
@@ -861,7 +921,16 @@ def app_window(url):
             web.nav(step)
 
         def use(self, what):
-            web.lyrics()
+            {"lyrics": web.lyrics, "picture": web.picture, "video": web.video}[what]()
+
+        def playing(self):
+            return web.playing()
+
+        def control(self, what, pos=0):
+            web.control(what, pos)
+
+        def zoom(self, size):
+            web.zoom(size)
 
     win = webview.create_window("Lyric Wallpaper", url, js_api=Api(), width=1280, height=760,
                                 min_size=(480, 400), background_color="#0B0410")

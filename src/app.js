@@ -20,10 +20,10 @@ textarea{display:block;height:44vh;resize:vertical;line-height:1.5}
 document.head.append(st);
 const X=document.querySelector('.x').outerHTML,chev=document.querySelector('#lsong .row>svg').outerHTML;
 document.body.insertAdjacentHTML('beforeend',`<div id="work" role="status" hidden><div><span id="wtext"></span><i><b id="wbar"></b></i><button id="wclose" class="pill" hidden>Close</button></div></div>
-<dialog id="dfix" class="sheet wide"><header><h2>Fix words</h2>${X}</header><div class="in"><p class="note">Paste lyrics you have the right to use. The timing that was heard gets moved onto them.</p><form method="dialog"><textarea id="fixed" aria-label="Correct lyrics" placeholder="Paste lyrics here"></textarea><div class="end"><button class="pill go" value="ok">Match them up</button></div></form></div></dialog>
+<dialog id="dfix" class="sheet wide"><header><h2>Fix words</h2>${X}</header><div class="in"><p class="note">Paste lyrics you have the right to use. For a song you added, the timing moves onto them. For a video or another app, you tap along once.</p><form method="dialog"><textarea id="fixed" aria-label="Correct lyrics" placeholder="Paste lyrics here"></textarea><div class="end"><button class="pill go" value="ok">Match them up</button></div></form></div></dialog>
 <dialog id="dpic" class="sheet wide"><header><h2>Find a cover</h2>${X}</header><div class="in"><p class="note">Freely licensed pictures from Openverse and Wikimedia Commons.</p><form id="pform" class="find"><input id="pq" type="search" aria-label="Search for" placeholder="Mountains, neon, a cat"><button class="pill go">Search</button></form><p id="pnote" class="note" role="status"></p><div id="pics" class="grid"></div></div></dialog>`);
 document.body.insertAdjacentHTML('beforeend',`<section id="pane" aria-label="Web" hidden><div class="ptop"><button class="pill go" id="pdone">Done</button><button class="ib" id="pback" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button><button class="ib" id="pfwd" aria-label="Forward"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button><form id="wform" class="find"><input id="wq" type="search" aria-label="Search the web or type an address" placeholder="Search or type an address"></form></div>
-<div class="ptop"><div class="seg" id="wkind"></div><span class="grow" id="wnote" role="status"></span><button class="pill" id="ulyr">Use lyrics</button></div><div id="webbox"></div></section>`);
+<div class="ptop"><div class="seg" id="wkind"></div><span class="grow" id="wnote" role="status"></span><button class="pill" id="ulyr">Use lyrics</button><button class="pill" id="upic">Use picture</button><button class="pill" id="uvid">Play video</button></div><div id="webbox"></div></section>`);
 const row=(list,t,small,color,path,fn)=>{$(list).insertAdjacentHTML('beforeend',`<button class="row"><i style="--c:${color}"><svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg></i><span>${t}${small?`<small>${small}</small>`:''}</span>${chev}</button>`);$(list).lastChild.onclick=()=>{sheets();fn()}};
 const sheets=()=>document.querySelectorAll('dialog[open]').forEach(d=>d.close());
 row('lpic','Find a cover','Free pictures to use','#32ade6','<circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/>',()=>{$('dpic').showModal();$('pq').select()});
@@ -40,28 +40,31 @@ const plainText=t=>t.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'');
 $('lq').oninput=()=>{const q=plainText($('lq').value.trim());for(const b of $('langs').children)b.hidden=!!q&&!plainText(b.querySelector('span').textContent).includes(q)};
 function showLang(){for(const b of $('langs').children)b.setAttribute('aria-pressed',b.dataset.l===lang);const s=$('rlang')?.querySelector('small');if(s)s.textContent=langName()}
 $('langs').onclick=e=>{const b=e.target.closest('button');if(!b)return;lang=b.dataset.l;showLang();savePrefs({lang});wall.say('Songs you add now are heard in: '+langName()+'.')};
-const openLang=()=>{$('lq').value='';$('lq').oninput();$('lagain').hidden=!id;showLang();$('dlang').showModal()};
+const openLang=()=>{$('lq').value='';$('lq').oninput();$('lagain').hidden=!id||!!es||!!vid;showLang();$('dlang').showModal()};
 const api2=()=>window.pywebview?.api;
 const box=()=>{const b=$('webbox').getBoundingClientRect(),d=devicePixelRatio;return[b.left*d,b.top*d,b.width*d,b.height*d].map(Math.round)};
-const KINDS=[['Lyrics','lyrics'],['About','song meaning']];
+const YT='https://www.youtube.com/';
+const KINDS=[['YouTube',''],['Lyrics','lyrics'],['Timed lyrics','synced lyrics lrc'],['Covers','album cover'],['About','song meaning']];
 let kindNow=-1;
 $('wkind').innerHTML=KINDS.map((k,i)=>`<button data-i="${i}">${k[0]}</button>`).join('');
 async function webGo(q){
+  if(vid)endVideo(true);
   if(!api2()?.search){window.open(/^https?:/.test(q)?q:'https://www.google.com/search?q='+encodeURIComponent(q),'_blank');return}
   $('pane').hidden=false;$('wnote').textContent='';
   if(await api2().search(q,box())==='window')$('pane').hidden=true;  // this PC could not show it inside
 }
 function webKind(i){
   kindNow=i;[...$('wkind').children].forEach((b,j)=>b.setAttribute('aria-pressed',i===j));
+  if(!i)return webGo(YT);
   const base=wall.now();if(base)webGo(base+' '+KINDS[i][1]);
   else{if(api2()?.search)$('pane').hidden=false;$('wq').value='';$('wq').focus();$('wnote').textContent='Type a song and artist, then press Enter.'}
 }
-const web=()=>webKind(0),openWeb=()=>webKind(0);
+const web=()=>webKind(1),openWeb=()=>webKind(0);
 $('wkind').onclick=e=>{const i=+e.target.dataset?.i;if(i>=0)webKind(i)};
-$('wform').onsubmit=e=>{e.preventDefault();const q=$('wq').value.trim();if(q){const plain=/^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(q);webGo(plain?'https://'+q:q)}};
+$('wform').onsubmit=e=>{e.preventDefault();const q=$('wq').value.trim();if(q){const plain=/^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(q);webGo(plain?'https://'+q:kindNow||/^https?:/i.test(q)?q:YT+'results?search_query='+encodeURIComponent(q))}};
 const paneOff=()=>{$('pane').hidden=true;api2()?.hide?.()};
 $('pdone').onclick=paneOff;$('pback').onclick=()=>api2()?.nav(-1);$('pfwd').onclick=()=>api2()?.nav(1);
-for(const[b,k]of[['ulyr','lyrics']])$(b).onclick=()=>{$('wnote').textContent='';api2()?.use(k)};
+for(const[b,k]of[['ulyr','lyrics'],['upic','picture'],['uvid','video']])$(b).onclick=()=>{$('wnote').textContent='';api2()?.use(k)};
 window.paneUrl=u=>{if(document.activeElement!==$('wq'))$('wq').value=u};
 window.paneNote=t=>{$('wnote').textContent=t};
 new ResizeObserver(()=>{if(!$('pane').hidden)api2()?.place?.(box())}).observe($('webbox'));
@@ -71,13 +74,14 @@ row('lagain','Listen to this song again','Uses the language you picked and repla
     go(async()=>j,'Listening again')}catch(e){fail(e.message)}
 });
 const glass='<circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/>';
-row('lsong','Search the web','Look up anything about a song','#5e5ce6',glass,openWeb);
-$('lpic').insertAdjacentHTML('beforebegin','<div class="list" id="ltop"></div>');row('ltop','Search the web','Look up anything about a song','#5e5ce6',glass,openWeb);
+row('lsong','Search the web','YouTube, lyrics, covers and more','#5e5ce6',glass,openWeb);
+$('lpic').insertAdjacentHTML('beforebegin','<div class="list" id="ltop"></div>');row('ltop','Search the web','YouTube, lyrics, covers and more','#5e5ce6',glass,openWeb);
 document.querySelector('#dfix .end').insertAdjacentHTML('afterbegin','<button type="button" class="pill" id="wfix">Search for lyrics</button>');
 $('wfix').onclick=()=>{sheets();web()};
 // sent back from the search window's menu
 let waiting='';
 window.useLyrics=t=>{sheets();$('pane').hidden=true;if(!id){waiting=t;return wall.say('Lyrics kept. Add the song, and they will be ready in Fix words.')}$('fixed').value=t;$('dfix').showModal()};
+window.useCover=u=>{sheets();$('pane').hidden=true;wall.art(u);fetch(u).then(r=>r.blob()).then(keep);wall.say('Cover set.')};
 let turn=0;
 const src=(n,big)=>'/pic?n='+n+(big?'&big=1':'')+'&key='+encodeURIComponent(key);
 function card(p,pick){
@@ -102,6 +106,60 @@ async function find(){
 const keep=blob=>{if(id)api('/cover?id='+id,{method:'POST',body:blob}).catch(()=>{})};
 window.appCover=keep;
 $('pform').onsubmit=e=>{e.preventDefault();find()};
+// ---- a YouTube video, playing in its own page in the corner while the lyrics follow it
+let vid=null,ears=null,lastPos=0,tap=null;
+st.textContent+=`#mini{position:fixed;right:16px;bottom:16px;z-index:1;display:flex;flex-direction:column;border-radius:18px;overflow:hidden;background:#1c1c22;box-shadow:inset 0 0 0 1px #ffffff24,0 18px 50px #0009}#mini[hidden],#tap[hidden]{display:none}#mini div{display:flex;gap:2px;padding:4px 6px}#mini div button{flex:1;min-height:40px;padding:0 8px;border-radius:12px;font-size:14px;font-weight:600;white-space:nowrap}#mini div button:hover{background:var(--fill)}#mbox{background:#000}
+#tap{position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);z-index:2;width:min(560px,92vw);padding:26px;border-radius:28px;background:var(--sheet);box-shadow:inset 0 0 0 1px #ffffff1f,0 30px 90px #000a;text-align:center}#tap p{margin:0 0 8px;color:var(--dim);font-size:15px}#tap strong{display:block;min-height:2.5em;font-size:26px;line-height:1.25;margin:6px 0}#tap .big{width:100%;min-height:72px;border-radius:22px;background:#fff;color:#111;font-size:19px;font-weight:700;margin:8px 0 12px}#tap .end{justify-content:center;margin:0}`;
+document.body.insertAdjacentHTML('beforeend',`<section id="mini" aria-label="Video" hidden><div><button id="mlyr">Add lyrics</button><button id="mbig">Bigger</button><button id="mstop">Stop</button></div><div id="mbox"></div></section>
+<section id="tap" aria-label="Tap along" hidden><p id="tapnum"></p><strong id="tapnow"></strong><p id="tapnext"></p><button class="big" id="tapgo">Tap when this line starts</button><div class="end"><button class="pill" id="tapback">Go back a line</button><button class="pill" id="tapstop">Cancel</button></div></section>`);
+const miniBox=()=>{const b=$('mbox').getBoundingClientRect(),d=devicePixelRatio;return[b.left*d,b.top*d,b.width*d,b.height*d].map(Math.round)};
+function placeMini(){  // beside the player bar, and smaller while a menu is open so it does not cover the menu
+  if(!vid)return;const m=document.querySelector('dialog[open]')||(tap?$('tap'):null),side=(innerWidth-(m?m.offsetWidth:450))/2-28,w=Math.round(Math.min(420,Math.max(220,side)));
+  $('mini').style.width=w+'px';$('mbox').style.height=Math.round(w*.6)+'px';
+  api2().zoom(w/880);api2().place(miniBox());
+}
+addEventListener('resize',placeMini);
+for(const d of document.querySelectorAll('dialog'))new MutationObserver(placeMini).observe(d,{attributes:true,attributeFilter:['open']});
+window.watchVideo=v=>{
+  if(es)stopLive();sheets();const same=vid;vid=v;id=v.key;lastPos=0;$('pane').hidden=true;$('work').hidden=true;$('mini').hidden=false;$('mlyr').textContent=v.lrc?'Fix lyrics':'Add lyrics';placeMini();
+  wall.live({song:{id:v.key,title:v.title,artist:v.by,dur:v.dur,lrc:v.lrc},art:v.saved?'/cover?id='+v.key+'&key='+encodeURIComponent(key):null});
+  wall.say(v.lrc?'Playing '+v.title+'.':'No lyrics for this one yet. Click Add lyrics.');
+  if(!v.lrc&&waiting){$('fixed').value=waiting;waiting='';$('dfix').showModal()}
+  if(!ears){ears=new EventSource('/live?key='+encodeURIComponent(key));ears.onmessage=e=>{const d=JSON.parse(e.data);if(d.b)window.livelyAudioListener(d.b.map(n=>n/100));if(d.end||d.err)closeEars()};ears.onerror=closeEars}  // only for the moving bars
+  if(!same)follow(0);
+};
+const closeEars=()=>{ears?.close();ears=null};
+async function follow(missed){
+  if(!vid)return;let s=null;try{s=await api2().playing()}catch{}
+  if(!vid)return;
+  if(!s){if(missed>12)return endVideo(false,'The video was closed.')}
+  else if(s.id!==vid.id){endTap();vid={...vid,id:s.id};api2().use('video')}  // YouTube went on to another video
+  else if(s.ad){wall.live({pos:lastPos,playing:false});$('msg').textContent='An ad is playing. The lyrics wait for it.'}
+  else{lastPos=s.pos;wall.live({pos:s.pos,playing:s.playing})}
+  setTimeout(follow,350,s?0:missed+1);
+}
+function endVideo(keepOpen,msg){
+  if(!vid)return;vid=null;id='';endTap();closeEars();$('mini').hidden=true;wall.live(null);api2()?.zoom(1);
+  if(!keepOpen)api2()?.hide();if(msg!==undefined||!keepOpen)wall.say(msg||'Video stopped.');
+}
+$('mstop').onclick=()=>endVideo();
+$('mbig').onclick=()=>{endVideo(true);$('pane').hidden=false;requestAnimationFrame(()=>api2().place(box()))};
+$('mlyr').onclick=()=>$('dfix').showModal();
+// ---- tap along: give plain lyrics their times by hand
+function tapAlong(text){
+  const ls=text.split(/\r?\n/).map(l=>l.replace(/\[[^\]]*\]|<[^>]*>/g,' ').replace(/\s+/g,' ').trim()).filter(Boolean);
+  if(!ls.length)return;tap={ls,at:[]};wall.words('');$('tap').hidden=false;placeMini();showTap();$('tapgo').focus();window.appLive('seek',0);if(vid)api2().control('play');
+}
+function showTap(){const n=tap.at.length,l=tap.ls;$('tapnum').textContent=n?`Line ${n+1} of ${l.length}`:'The song starts over. Tap, or press Space, right when each line starts.';$('tapnow').textContent=l[n]||'';$('tapnext').textContent=l[n+1]?'Next: '+l[n+1]:'This is the last line.';$('tapback').disabled=!n}
+const endTap=()=>{tap=null;$('tap').hidden=true;placeMini()};
+async function doTap(){
+  if(!tap)return;const t=Math.max(0,wall.pos()-.12);tap.at.push(Math.max(t,(tap.at.at(-1)??-.05)+.05));
+  if(tap.at.length<tap.ls.length)return showTap();
+  const two=(n,w)=>n.toFixed(w?2:0).padStart(w?5:2,'0'),lrc=tap.ls.map((l,i)=>`[${two(Math.floor(tap.at[i]/60))}:${two(tap.at[i]%60,1)}]${l}`).join('\n');endTap();
+  try{const j=await api('/fix',{method:'POST',body:JSON.stringify({id,text:lrc,timed:true})});wall.words(j.lrc);if(vid){vid.lrc=j.lrc;$('mlyr').textContent='Fix lyrics'}$('fixed').value='';wall.say('Saved. Next time these lyrics play by themselves.')}catch(e){fail(e.message)}
+}
+$('tapgo').onclick=doTap;$('tapback').onclick=()=>{if(!tap)return;const t=tap.at.pop();showTap();window.appLive('seek',Math.max(0,(tap.at.at(-1)??0)-1));$('tapgo').focus()};$('tapstop').onclick=()=>{endTap();wall.say('Stopped. No lyrics were saved.')};
+addEventListener('keydown',e=>{if(!tap)return;if(e.code==='Space'||e.key==='Enter'&&document.activeElement===$('tapgo')){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)doTap()}else if(e.key==='Escape'){e.stopImmediatePropagation();$('tapstop').click()}},true);
 // ---- listen to my PC
 let es=null;
 $('dsong').querySelector('.in').insertAdjacentHTML('afterbegin','<div class="list" id="llive"></div>');
@@ -109,7 +167,7 @@ row('llive','Listen to my PC','Follows the song playing in another app, with lyr
 const liveRow=()=>{const t=$('llive').querySelector('span');t.firstChild.data=es?'Stop listening':'Listen to my PC';t.lastChild.textContent=es?'Go back to songs in this app':'Follows the song playing in another app, with lyrics you add.'};
 function stopLive(msg){if(!es)return;es.close();es=null;id='';wall.live(null);liveRow();wall.say(msg||'Stopped listening.')}
 function startLive(){
-  $('work').hidden=true;es=new EventSource('/live?key='+encodeURIComponent(key));liveRow();id='';
+  if(vid)endVideo();$('work').hidden=true;es=new EventSource('/live?key='+encodeURIComponent(key));liveRow();id='';
   wall.live({song:null});wall.say('Play a song in any app.');
   es.onmessage=e=>{
     const d=JSON.parse(e.data);
@@ -127,7 +185,7 @@ function startLive(){
   };
   es.onerror=()=>stopLive('Listening stopped.');
 }
-window.appLive=(what,pos)=>api('/control',{method:'POST',body:JSON.stringify({do:what,pos})}).catch(()=>{});
+window.appLive=(what,pos)=>vid?api2().control(what,pos||0):api('/control',{method:'POST',body:JSON.stringify({do:what,pos})}).catch(()=>{});
 window.appLrc=text=>{if(id)api('/fix',{method:'POST',body:JSON.stringify({id,text})}).catch(()=>{})};
 $('msg').textContent='Tap the note to add a song, or drop an MP3 here.';
 const show=(t,p)=>{$('work').hidden=false;$('wtext').textContent=t;$('wbar').style.width=(p||0)*100+'%';$('wclose').hidden=true};
@@ -138,7 +196,7 @@ async function api(path,o={}){
   if(!r.ok)throw Error(j.error||'Something went wrong');return j;
 }
 async function go(start,first){
-  if(busy)return;busy=true;if(es)stopLive();wall.pause();show(first,0);
+  if(busy)return;busy=true;if(es)stopLive();if(vid)endVideo();wall.pause();show(first,0);
   try{
     const n=(await start()).id;
     for(;;){
@@ -160,6 +218,7 @@ $('look').addEventListener('change',()=>savePrefs({look:$('look').value}));
 window.appSong=f=>go(()=>api('/song',{method:'POST',body:f,headers:{'X-Name':encodeURIComponent(f.name)}}),'Opening '+f.name);
 $('dfix').onclose=async()=>{
   const text=$('fixed').value;if($('dfix').returnValue!=='ok'||!text.trim())return;$('dfix').returnValue='';
+  if((es||vid)&&(text.match(/^\s*\[\d+:\d+(\.\d+)?\]\s*\S/gm)||[]).length<5)return tapAlong(text);
   try{const j=await api('/fix',{method:'POST',body:JSON.stringify({id,text})});wall.words(j.lrc);wall.say('Words fixed and saved.');$('fixed').value=''}catch(e){fail(e.message)}
 };
 let isFull=false;

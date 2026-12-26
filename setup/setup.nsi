@@ -6,7 +6,7 @@ ManifestDPIAware true
 !include LogicLib.nsh
 !include WinMessages.nsh
 !define NAME "Lyric Wallpaper"
-!define VERSION "1.13"
+!define VERSION "1.14"
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\LyricWallpaper"
 ; a complete, self-contained Python (python-build-standalone). It stays inside the app's folder.
 !define PYTHON_URL "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16%2B20261215-x86_64-pc-windows-msvc-install_only_stripped.tar.gz"
