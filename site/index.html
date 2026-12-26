@@ -25,7 +25,7 @@ h2{font-size:clamp(1.7rem,4.2vw,2.5rem);line-height:1.1;margin:0 0 18px;text-wra
 h3{font-size:1.1rem;margin:0 0 4px}
 p{margin:0 0 14px;max-width:62ch}
 .btn{display:inline-flex;align-items:center;justify-content:center;min-height:52px;padding:0 26px;border:0;border-radius:26px;background:#fff;color:#0a0a0c;font:600 17px Inter,system-ui,sans-serif;text-decoration:none;cursor:pointer}
-.btn:hover{background:#dfe3ea}.btn[disabled]{opacity:.6;cursor:default}
+.btn:hover{background:#dfe3ea}.line-btn{margin-top:8px;background:#ffffff1f;color:#fff;box-shadow:inset 0 0 0 1px #ffffff59}.line-btn:hover{background:#ffffff33}.btn[disabled]{opacity:.6;cursor:default}
 .skip{position:absolute;left:-999px}.skip:focus{left:12px;top:12px;z-index:9;background:#fff;color:#000;padding:10px 16px}
 .draft{background:#ffd60a;color:#1a1500;text-align:center;font-size:15px;font-weight:600;padding:9px 16px}
 .hero{position:relative;isolation:isolate;overflow:hidden;min-height:min(100svh,920px);display:flex;flex-direction:column;justify-content:flex-end;padding:22px 0 26px}
@@ -33,7 +33,7 @@ p{margin:0 0 14px;max-width:62ch}
 .hero::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(#05050766,transparent 22%,transparent 38%,#050507d9 78%,var(--bg))}
 .name{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:auto}
 h1{font-size:1.15rem;margin:0}
-.name a{font-size:16px;font-weight:600;min-height:44px;display:flex;align-items:center}
+.name nav{display:flex;gap:22px}.name a{font-size:16px;font-weight:600;min-height:44px;display:flex;align-items:center}
 .line{font-size:clamp(2.7rem,9.4vw,6.6rem);line-height:.98;text-transform:uppercase;letter-spacing:-.01em;max-width:11ch;min-height:2.94em;margin:40px 0 20px;display:flex;flex-wrap:wrap;align-content:flex-end;column-gap:.24em;text-shadow:0 2px 26px #000a}
 .line span{opacity:.2;transform:translateY(.1em);transition:opacity .18s,transform .3s cubic-bezier(.2,.9,.3,1.2)}
 .line span.on{opacity:1;transform:none}.line span.pop{color:var(--pop)}
@@ -74,7 +74,7 @@ footer{padding:26px 0 48px;font-size:15px;color:var(--dim)}footer nav{display:fl
 <body>
 <a class="skip" href="#main">Skip to the page</a>
 <header class="hero"><img id="world" src="img/w_earth.webp" alt="">
-<div class="wrap name"><h1>Lyric Wallpaper</h1><a href="#feedback">Feedback</a></div>
+<div class="wrap name"><h1>Lyric Wallpaper</h1><nav aria-label="Main"><a href="https://github.com/Inthistowntiktok/lyric-wallpaper">GitHub</a><a href="#feedback">Feedback</a></nav></div>
 <div class="wrap">
 <p class="line" id="line" aria-hidden="true"></p>
 <p class="say">Play your own music on your PC and watch every word light up in time, with a moving world behind it.</p>
@@ -102,6 +102,7 @@ footer{padding:26px 0 48px;font-size:15px;color:var(--dim)}footer nav{display:fl
 <dt>Removing it</dt><dd>Uninstall it from Windows Settings, under Apps.</dd></dl>
 <div class="get"><a class="btn" data-get href="https://github.com/Inthistowntiktok/lyric-wallpaper/releases/download/v1.11/LyricWallpaperSetup.exe">Download for Windows</a><small>By downloading, you agree to the <a href="#terms">terms</a>.</small></div>
 </div></section>
+<section class="need" id="source"><div class="wrap"><h2>Open source</h2><p>All of the app's code is on GitHub under the MIT License. You can read it, change it, build it yourself and share your own version.</p><a class="btn line-btn" href="https://github.com/Inthistowntiktok/lyric-wallpaper">See the code on GitHub</a></div></section>
 <section class="talk" id="feedback"><div class="wrap"><h2>Tell me what you think</h2>
 <p>Good or bad, it all helps. Your message goes to the maker of the app and is not shown on this page.</p>
 <form name="feedback" method="POST" data-netlify="true" netlify-honeypot="website"><input type="hidden" name="form-name" value="feedback">
@@ -120,14 +121,14 @@ footer{padding:26px 0 48px;font-size:15px;color:var(--dim)}footer nav{display:fl
 <h3>Children</h3><p>This site is for a general audience and is not aimed at children under 13. I don't knowingly collect their personal information. If a child has sent some, tell me and I will delete it.</p>
 <h3>Your choices</h3><p>To see or delete something you sent, choose "Copyright or privacy request" in the <a href="#feedback">form</a>. If this policy changes, the date above changes too.</p></details>
 <details id="terms"><summary>Terms of use</summary>
-<ul><li>The app is free for personal use. Please don't sell it.</li><li>Only use audio, lyrics and pictures that you own or have permission to use. Following copyright law, and the rules of any music service you use, is up to you.</li><li>Don't use the app to copy, record or share protected music.</li><li>Pictures found in the app come from other people. Check each picture's license before you share it.</li><li>The lyrics are an AI's best guess and can be wrong, including words that were never sung.</li><li>The app is provided as it is, without a warranty, as far as the law allows. Your legal rights as a consumer still apply.</li></ul></details>
+<ul><li>The app is free. Its code is open source under the <a href="https://github.com/Inthistowntiktok/lyric-wallpaper/blob/main/LICENSE">MIT License</a>. The planet maps and other parts keep their own licenses, listed under Credits.</li><li>Only use audio, lyrics and pictures that you own or have permission to use. Following copyright law, and the rules of any music service you use, is up to you.</li><li>Don't use the app to copy, record or share protected music.</li><li>Pictures found in the app come from other people. Check each picture's license before you share it.</li><li>The lyrics are an AI's best guess and can be wrong, including words that were never sung.</li><li>The app is provided as it is, without a warranty, as far as the law allows. Your legal rights as a consumer still apply.</li></ul></details>
 <details id="copyright"><summary>Copyright requests</summary><p>No songs, lyrics or album covers are hosted here or included in the app. If something on this site or in the app uses your work without permission, choose "Copyright or privacy request" in the <a href="#feedback">form</a>. Say what the work is, where you saw it and how to reach you, and I will look into it and remove it if needed.</p></details>
 <details id="credits"><summary>Credits and licenses</summary>
 <ul><li>Sun, planet, Moon, ring and star maps by <a href="https://www.solarsystemscope.com/textures/">Solar System Scope</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, based on NASA data. Resized, relit and recolored.</li><li>Pluto map by NASA, Johns Hopkins University Applied Physics Laboratory and Southwest Research Institute. Public domain.</li><li>Europa map from NASA, JPL and USGS. Public domain.</li><li>Speech to text: Whisper by OpenAI, faster-whisper and CTranslate2, all MIT.</li><li>Also built with Python (PSF License), PyAV and NumPy (BSD), FFmpeg (LGPL or GPL), tokenizers and huggingface-hub (Apache 2.0), ONNX Runtime (MIT), tqdm (MPL 2.0 and MIT), pywebview (BSD), PyAudioWPatch (Apache 2.0), PyWinRT (MIT) and NSIS (zlib).</li><li>On PCs with an NVIDIA card, setup downloads NVIDIA's libraries under NVIDIA's own license.</li><li>Fonts here: Archivo Black and Inter, SIL Open Font License.</li></ul>
 <p>This is an independent project. It is not made, sponsored or approved by any company named here, or by any music service.</p></details>
 </div></section>
 </main>
-<footer><div class="wrap"><nav aria-label="Rules"><a href="#privacy">Privacy</a><a href="#terms">Terms</a><a href="#copyright">Copyright requests</a><a href="#credits">Credits</a></nav>Lyric Wallpaper, 2026</div></footer>
+<footer><div class="wrap"><nav aria-label="Rules"><a href="#privacy">Privacy</a><a href="#terms">Terms</a><a href="#copyright">Copyright requests</a><a href="#credits">Credits</a><a href="https://github.com/Inthistowntiktok/lyric-wallpaper">GitHub</a></nav>Lyric Wallpaper, 2026</div></footer>
 <script>
 const $=i=>document.getElementById(i),DRAFT=false;
 const W=[['earth','Earth','Home for every chorus',3,'#5cc8ff'],['mars','Mars','Red dust on the drums',0,'#ff9b63'],['moon','Moon','Quiet as the moon tonight',0,'#ffe08a'],['saturn','Saturn','Sing it to the rings',4,'#ffcf7a'],['ice','Ice','Frozen in the glow',0,'#8fe3ff'],['lava','Lava','Turn the floor to fire',4,'#ffb020'],['gas','Jupiter','Storms that keep the time',0,'#ffc48f'],['alien','Alien','Strange lights sing along',0,'#5ff0b4'],['sun','Sun','Too bright to look away',1,'#ffd34d'],['mercury','Mercury','First one in the light',4,'#ffd9a0'],['venus','Venus','Golden all night long',0,'#ffd27a'],['uranus','Uranus','Spinning on my side',0,'#a8f3f5'],['neptune','Neptune','Deep blue and far away',1,'#7fb4ff'],['pluto','Pluto','Still a planet to me',2,'#ffc9ae'],['hole','Black hole','Fall right in',2,'#ff9d3c']];

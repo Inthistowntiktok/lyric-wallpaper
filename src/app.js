@@ -1,0 +1,149 @@
+{
+const $=i=>document.getElementById(i),key=new URLSearchParams(location.search).get('key');
+let id='',busy=false;
+const st=document.createElement('style');
+st.textContent=`#work{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;background:#0005;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);z-index:2;padding:20px}#work[hidden],#work [hidden]{display:none}
+#work>div{display:grid;justify-items:center;gap:16px;width:min(320px,86vw);padding:28px 24px;border-radius:30px;background:var(--sheet);box-shadow:inset 0 0 0 1px #ffffff1f,0 30px 90px #000a;text-align:center;font-size:17px;font-weight:600;animation:rise .4s cubic-bezier(.2,.85,.25,1)}
+#work i{display:block;height:6px;width:100%;border-radius:6px;background:#ffffff2e;overflow:hidden}#work i b{display:block;height:100%;width:0;border-radius:6px;background:#fff;transition:width .4s}
+.pill{min-height:44px;padding:0 20px;border-radius:22px;background:var(--fill);font-weight:600}.pill.go{background:#fff;color:#111}
+.find{display:flex;gap:8px;margin-bottom:12px}.find input,textarea{width:100%;min-height:44px;padding:10px 16px;border:0;border-radius:14px;background:#7676803d;color:#fff;font:inherit;outline-offset:-2px}.find input{flex:1}::placeholder{color:#ebebf599}
+textarea{display:block;height:44vh;resize:vertical;line-height:1.5}
+.seg{margin-bottom:12px}
+.note{margin:0 4px 12px;font-size:14px;color:var(--dim)}.note:empty{display:none}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:14px 12px;margin-bottom:18px}.grid:empty{display:none}.grid button{text-align:left;font-size:14px;line-height:1.3;border-radius:14px;transition:transform .18s}.grid button:active{transform:scale(.95)}
+.grid img{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:14px;background:#ffffff14;margin-bottom:7px}.grid span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}.grid span+span{font-size:13px;font-weight:400;color:var(--dim)}
+#pane{position:fixed;inset:0;z-index:3;display:flex;flex-direction:column;gap:10px;padding:12px 0 0;background:#1c1c22}#pane[hidden]{display:none}.ptop{display:flex;align-items:center;gap:8px;padding:0 14px}.ptop .find{flex:1;margin:0}.ptop .seg{margin:0}.ptop .seg button{flex:none;padding:0 14px;white-space:nowrap}.ptop .pill{white-space:nowrap}
+.ib{width:44px;height:44px;border-radius:50%;display:grid;place-items:center}.ib:hover{background:var(--fill)}.grow{flex:1;font-size:14px;color:var(--dim);text-align:center}#webbox{flex:1;background:#fff}
+@media(max-width:900px){.ptop{flex-wrap:wrap}.grow{order:9;flex-basis:100%}.grow:empty{display:none}}
+.end{display:flex;justify-content:flex-end;gap:10px;margin-top:14px}`;
+document.head.append(st);
+const X=document.querySelector('.x').outerHTML,chev=document.querySelector('#lsong .row>svg').outerHTML;
+document.body.insertAdjacentHTML('beforeend',`<div id="work" role="status" hidden><div><span id="wtext"></span><i><b id="wbar"></b></i><button id="wclose" class="pill" hidden>Close</button></div></div>
+<dialog id="dfix" class="sheet wide"><header><h2>Fix words</h2>${X}</header><div class="in"><p class="note">Paste lyrics you have the right to use. The timing that was heard gets moved onto them.</p><form method="dialog"><textarea id="fixed" aria-label="Correct lyrics" placeholder="Paste lyrics here"></textarea><div class="end"><button class="pill go" value="ok">Match them up</button></div></form></div></dialog>
+<dialog id="dpic" class="sheet wide"><header><h2>Find a cover</h2>${X}</header><div class="in"><p class="note">Freely licensed pictures from Openverse and Wikimedia Commons.</p><form id="pform" class="find"><input id="pq" type="search" aria-label="Search for" placeholder="Mountains, neon, a cat"><button class="pill go">Search</button></form><p id="pnote" class="note" role="status"></p><div id="pics" class="grid"></div></div></dialog>`);
+document.body.insertAdjacentHTML('beforeend',`<section id="pane" aria-label="Web" hidden><div class="ptop"><button class="pill go" id="pdone">Done</button><button class="ib" id="pback" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button><button class="ib" id="pfwd" aria-label="Forward"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button><form id="wform" class="find"><input id="wq" type="search" aria-label="Search the web or type an address" placeholder="Search or type an address"></form></div>
+<div class="ptop"><div class="seg" id="wkind"></div><span class="grow" id="wnote" role="status"></span><button class="pill" id="ulyr">Use lyrics</button></div><div id="webbox"></div></section>`);
+const row=(list,t,small,color,path,fn)=>{$(list).insertAdjacentHTML('beforeend',`<button class="row"><i style="--c:${color}"><svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg></i><span>${t}${small?`<small>${small}</small>`:''}</span>${chev}</button>`);$(list).lastChild.onclick=()=>{sheets();fn()}};
+const sheets=()=>document.querySelectorAll('dialog[open]').forEach(d=>d.close());
+row('lpic','Find a cover','Free pictures to use','#32ade6','<circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/>',()=>{$('dpic').showModal();$('pq').select()});
+row('llyr','Fix words','Paste the right lyrics','#34c759','<path d="m5 13 4 4L19 7"/>',()=>id?$('dfix').showModal():wall.say('Add a song first.'));
+const api2=()=>window.pywebview?.api;
+const box=()=>{const b=$('webbox').getBoundingClientRect(),d=devicePixelRatio;return[b.left*d,b.top*d,b.width*d,b.height*d].map(Math.round)};
+const KINDS=[['Lyrics','lyrics'],['About','song meaning']];
+let kindNow=-1;
+$('wkind').innerHTML=KINDS.map((k,i)=>`<button data-i="${i}">${k[0]}</button>`).join('');
+async function webGo(q){
+  if(!api2()?.search){window.open(/^https?:/.test(q)?q:'https://www.google.com/search?q='+encodeURIComponent(q),'_blank');return}
+  $('pane').hidden=false;$('wnote').textContent='';
+  if(await api2().search(q,box())==='window')$('pane').hidden=true;  // this PC could not show it inside
+}
+function webKind(i){
+  kindNow=i;[...$('wkind').children].forEach((b,j)=>b.setAttribute('aria-pressed',i===j));
+  const base=wall.now();if(base)webGo(base+' '+KINDS[i][1]);
+  else{if(api2()?.search)$('pane').hidden=false;$('wq').value='';$('wq').focus();$('wnote').textContent='Type a song and artist, then press Enter.'}
+}
+const web=()=>webKind(0),openWeb=()=>webKind(0);
+$('wkind').onclick=e=>{const i=+e.target.dataset?.i;if(i>=0)webKind(i)};
+$('wform').onsubmit=e=>{e.preventDefault();const q=$('wq').value.trim();if(q){const plain=/^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(q);webGo(plain?'https://'+q:q)}};
+const paneOff=()=>{$('pane').hidden=true;api2()?.hide?.()};
+$('pdone').onclick=paneOff;$('pback').onclick=()=>api2()?.nav(-1);$('pfwd').onclick=()=>api2()?.nav(1);
+for(const[b,k]of[['ulyr','lyrics']])$(b).onclick=()=>{$('wnote').textContent='';api2()?.use(k)};
+window.paneUrl=u=>{if(document.activeElement!==$('wq'))$('wq').value=u};
+window.paneNote=t=>{$('wnote').textContent=t};
+new ResizeObserver(()=>{if(!$('pane').hidden)api2()?.place?.(box())}).observe($('webbox'));
+const glass='<circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/>';
+row('lsong','Search the web','Look up anything about a song','#5e5ce6',glass,openWeb);
+$('lpic').insertAdjacentHTML('beforebegin','<div class="list" id="ltop"></div>');row('ltop','Search the web','Look up anything about a song','#5e5ce6',glass,openWeb);
+document.querySelector('#dfix .end').insertAdjacentHTML('afterbegin','<button type="button" class="pill" id="wfix">Search for lyrics</button>');
+$('wfix').onclick=()=>{sheets();web()};
+// sent back from the search window's menu
+let waiting='';
+window.useLyrics=t=>{sheets();$('pane').hidden=true;if(!id){waiting=t;return wall.say('Lyrics kept. Add the song, and they will be ready in Fix words.')}$('fixed').value=t;$('dfix').showModal()};
+let turn=0;
+const src=(n,big)=>'/pic?n='+n+(big?'&big=1':'')+'&key='+encodeURIComponent(key);
+function card(p,pick){
+  const b=document.createElement('button'),im=new Image(),t=document.createElement('span'),y=document.createElement('span');
+  im.src=src(p.n);im.alt='';t.textContent=p.title;y.textContent=p.by;b.title=p.title+(p.by?' by '+p.by:'');b.append(im,t,y);b.onclick=pick;return b;
+}
+async function find(){
+  const q=$('pq').value.trim(),me=++turn;if(!q)return;$('pics').replaceChildren();$('pnote').textContent='Searching…';
+  try{
+    const list=await api('/find?q='+encodeURIComponent(q));if(me!==turn)return;
+    $('pnote').textContent=list.length?'Pick one to use it.':'Nothing found. Try different words.';
+    for(const p of list){
+      const b=card(p);b.firstChild.onerror=()=>b.remove();
+      b.onclick=async()=>{
+        $('pnote').textContent='Getting the picture…';
+        try{let r=await fetch(src(p.n,1));if(!r.ok)r=await fetch(src(p.n));if(!r.ok)throw 0;const blob=await r.blob();wall.art(URL.createObjectURL(blob));keep(blob);$('dpic').close();wall.say('Picture set.')}catch{$('pnote').textContent='That one would not load. Try another.'}
+      };
+      $('pics').append(b);
+    }
+  }catch(e){if(me===turn)$('pnote').textContent=e.message}
+}
+const keep=blob=>{if(id)api('/cover?id='+id,{method:'POST',body:blob}).catch(()=>{})};
+window.appCover=keep;
+$('pform').onsubmit=e=>{e.preventDefault();find()};
+// ---- listen to my PC
+let es=null;
+$('dsong').querySelector('.in').insertAdjacentHTML('afterbegin','<div class="list" id="llive"></div>');
+row('llive','Listen to my PC','Follows the song playing in another app, with lyrics you add.','#30d158','<path d="M4 13v-1a8 8 0 0 1 16 0v1"/><rect x="3" y="13" width="4" height="7" rx="2"/><rect x="17" y="13" width="4" height="7" rx="2"/>',()=>es?stopLive():startLive());
+const liveRow=()=>{const t=$('llive').querySelector('span');t.firstChild.data=es?'Stop listening':'Listen to my PC';t.lastChild.textContent=es?'Go back to songs in this app':'Follows the song playing in another app, with lyrics you add.'};
+function stopLive(msg){if(!es)return;es.close();es=null;id='';wall.live(null);liveRow();wall.say(msg||'Stopped listening.')}
+function startLive(){
+  $('work').hidden=true;es=new EventSource('/live?key='+encodeURIComponent(key));liveRow();id='';
+  wall.live({song:null});wall.say('Play a song in any app.');
+  es.onmessage=e=>{
+    const d=JSON.parse(e.data);
+    if(d.b)return window.livelyAudioListener(d.b.map(v=>v/100));
+    if(d.err){stopLive(d.err);return fail(d.err)}
+    if(d.end)return stopLive();
+    if(d.note)return wall.say(d.note);
+    if(d.cover)return d.cover===id?wall.art('/livecover?id='+id+'&key='+encodeURIComponent(key)):0;
+    if('song'in d){
+      const s=d.song,k='&key='+encodeURIComponent(key);id=s?s.id:'';
+      wall.live({song:s,art:s?(s.saved?'/cover?id='+s.id+k:s.cover?'/livecover?id='+s.id+k:null):null});
+      if(s)wall.say(s.lrc?'Following '+s.title+'. Wrong words? Fix them in More.':'Following '+s.title+'. Add its lyrics in More.');
+    }
+    if('pos'in d)wall.live(d);
+  };
+  es.onerror=()=>stopLive('Listening stopped.');
+}
+window.appLive=(what,pos)=>api('/control',{method:'POST',body:JSON.stringify({do:what,pos})}).catch(()=>{});
+window.appLrc=text=>{if(id)api('/fix',{method:'POST',body:JSON.stringify({id,text})}).catch(()=>{})};
+$('msg').textContent='Tap the note to add a song, or drop an MP3 here.';
+const show=(t,p)=>{$('work').hidden=false;$('wtext').textContent=t;$('wbar').style.width=(p||0)*100+'%';$('wclose').hidden=true};
+const fail=t=>{show(t,0);$('wclose').hidden=false;busy=false};
+$('wclose').onclick=()=>{$('work').hidden=true};
+async function api(path,o={}){
+  const r=await fetch(path,{...o,headers:{'X-Key':key,...o.headers}}),j=await r.json();
+  if(!r.ok)throw Error(j.error||'Something went wrong');return j;
+}
+async function go(start,first){
+  if(busy)return;busy=true;if(es)stopLive();wall.pause();show(first,0);
+  try{
+    const n=(await start()).id;
+    for(;;){
+      const j=await api('/job?id='+n);
+      if(j.state==='error')return fail(j.msg)
+      if(j.state==='done'){id=n;busy=false;$('work').hidden=true;$('fixed').value=waiting;waiting='';wall.play('/audio?id='+n+'&key='+encodeURIComponent(key),j.name,j.lrc,j.cover?'/cover?id='+n+'&key='+encodeURIComponent(key):null,j.by,j.env);return}
+      show(j.msg+(j.progress?' '+Math.round(j.progress*100)+'%':''),j.progress);
+      await new Promise(r=>setTimeout(r,500));
+    }
+  }catch(e){fail(e.message==='Failed to fetch'?'The app stopped. Close this window and open it again.':e.message)}
+}
+const savePrefs=o=>api('/prefs',{method:'POST',body:JSON.stringify(o)}).catch(()=>{});
+window.appMix=m=>savePrefs({mix:m});
+window.appWall=async q=>(await api('/find?kind=wall&q='+encodeURIComponent(q))).map(p=>({title:p.title,by:p.by,src:src(p.n),async use(){
+  let r=await fetch(src(p.n,1));if(!r.ok)r=await fetch(src(p.n));if(!r.ok)throw 0;const blob=await r.blob();
+  await wall.picture(URL.createObjectURL(blob),p.by);await api('/wall',{method:'POST',body:blob});savePrefs({look:'pic',by:p.by})}}));
+api('/prefs').then(p=>{if(p.mix!=null)wall.mix(p.mix);if(p.look==='pic')wall.picture('/wall?key='+encodeURIComponent(key),p.by).catch(()=>{});else if(p.look)wall.look(p.look);if(p.ink)wall.ink(p.ink);window.appInk=ink=>savePrefs({ink})}).catch(()=>{});
+$('look').addEventListener('change',()=>savePrefs({look:$('look').value}));
+window.appSong=f=>go(()=>api('/song',{method:'POST',body:f,headers:{'X-Name':encodeURIComponent(f.name)}}),'Opening '+f.name);
+$('dfix').onclose=async()=>{
+  const text=$('fixed').value;if($('dfix').returnValue!=='ok'||!text.trim())return;$('dfix').returnValue='';
+  try{const j=await api('/fix',{method:'POST',body:JSON.stringify({id,text})});wall.words(j.lrc);wall.say('Words fixed and saved.');$('fixed').value=''}catch(e){fail(e.message)}
+};
+let isFull=false;
+window.appFull=()=>{isFull=!isFull;window.pywebview.api.full();fullShown(isFull)};
+addEventListener('keydown',e=>{if(e.key==='Escape'&&isFull&&!document.querySelector('dialog[open]'))appFull()});
+}
