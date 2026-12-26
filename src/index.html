@@ -73,7 +73,7 @@ button.row:hover,label.row:hover{background:#ffffff12}
 <dialog id="dsong" class="sheet"><header><h2>Songs</h2><button class="x" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header><div class="in">
 <div class="list" id="lsong"><label class="row"><i style="--c:#ff375f"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></i><span>Choose a file<small>MP3 or other audio on this device</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg><input id="song" type="file" accept="audio/*"></label></div>
 </div></dialog>
-<dialog id="dworld" class="sheet wide"><header><h2>Worlds</h2><button class="x" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header><div class="in"><form id="wfind" class="wfind" role="search"><input id="wsay" type="search" aria-label="Search for a planet or wallpaper" placeholder="Search a planet or any wallpaper" autocomplete="off"><button>Search</button></form><p id="wmsg" class="sub" role="status" hidden></p><div class="worlds" id="found"></div><div class="worlds" id="tiles"></div><p class="sub" id="mixhead" style="margin-top:22px">Color mix styles</p><div class="worlds" id="styles"></div><p style="margin:18px 4px 0;font-size:13px;color:var(--dim)">Planet maps by <a href="https://www.solarsystemscope.com/textures/" style="color:inherit">Solar System Scope</a> (CC BY 4.0), based on NASA data. Resized, relit and recolored. Pluto map by NASA/JHUAPL/SwRI. Ice world is Jupiter's moon Europa, NASA/JPL/USGS.</p></div></dialog>
+<dialog id="dworld" class="sheet wide"><header><h2>Worlds</h2><button class="x" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header><div class="in"><form id="wfind" class="wfind" role="search"><input id="wsay" type="search" aria-label="Search for a planet or wallpaper" placeholder="Search a planet or any wallpaper" autocomplete="off"><button>Search</button></form><p id="wmsg" class="sub" role="status" hidden></p><div class="worlds" id="found"></div><div class="worlds" id="tiles"></div><p class="sub" id="mixhead" style="margin-top:22px">Color mix styles</p><p id="mixnote" role="status" style="margin:-4px 4px 12px;font-size:14px;color:var(--dim)"></p><div class="worlds" id="styles"></div><p style="margin:18px 4px 0;font-size:13px;color:var(--dim)">Planet maps by <a href="https://www.solarsystemscope.com/textures/" style="color:inherit">Solar System Scope</a> (CC BY 4.0), based on NASA data. Resized, relit and recolored. Pluto map by NASA/JHUAPL/SwRI. Ice world is Jupiter's moon Europa, NASA/JPL/USGS.</p></div></dialog>
 <dialog id="dmore" class="sheet"><header><h2>More</h2><button class="x" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header><div class="in">
 <div class="list" id="lpic"><label class="row"><i style="--c:#0a84ff"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m4 19 6-5 4 3 3-3 4 4"/></svg></i><span>Choose a cover</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg><input id="cover" type="file" accept="image/*"></label></div>
 <div class="list" id="llyr"><label class="row"><i style="--c:#ff9f0a"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h13"/></svg></i><span>Load lyrics<small>Timed .lrc files</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg><input id="lrc" type="file" multiple></label>
@@ -106,8 +106,25 @@ const KEY='lyric-wallpaper-lrc',LIB='lyric-wallpaper-lib',LOOK='lyric-wallpaper-
 
 // ---- lyrics: supports [mm:ss.xx] lines and <mm:ss.xx> word times
 const sec=(m,s)=>+m*60+ +s;
+// scripts without spaces, scripts that read right to left, and letters that join up
+const TIGHT=/[\u0e00-\u0fff\u1000-\u109f\u1780-\u17ff\u3000-\u30ff\u3400-\u9fff\uf900-\ufaff\uff00-\uff9f\u{20000}-\u{3ffff}]/u,RTL=/[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/,JOINED=/[\u0600-\u08ff\ufb50-\ufdff\ufe70-\ufeff\u1800-\u18af]/;
+const PLAIN=/^[\u0000-\u019f\u01b1-\u024f\u0300-\u036f\u2000-\u206f\u20a0-\u20cf\u2190-\u21ff]*$/,HALF=/^[\u0000-\u052f\u1e00-\u1eff\u2000-\u206f]*$/;
+const seg=(by,la)=>{try{return new Intl.Segmenter(la||undefined,{granularity:by})}catch{return null}},marks=seg('grapheme');
+const chars=w=>marks?[...marks.segment(w)].map(s=>s.segment):[...w];
+const tightAt=(a,b)=>TIGHT.test([...a].at(-1)||'')&&TIGHT.test([...b][0]||'');
+const join=ws=>ws.reduce((s,w)=>s?s+(tightAt(s,w)?'':' ')+w:w,'');
+const len=s=>[...s].reduce((n,c)=>n+(TIGHT.test(c)?/\p{M}/u.test(c)?0:/[\u0e00-\u17ff]/.test(c)?1:1.8:1),0);
+function regroup(words,la){
+  if(!words.some(w=>TIGHT.test(w.w)))return words;
+  const cut=seg('word',la);if(!cut)return words;
+  let all='';const at=[];  // when each character is sung
+  words.forEach((w,i)=>{if(all&&!tightAt(all,w.w)){all+=' ';at.push(null)}const n=w.w.length,to=words[i+1]?.t??null,d=w.t==null?0:Math.min(.28,to>w.t?(to-w.t)/n:.28);for(let k=0;k<n;k++)at.push(w.t==null?null:w.t+d*k);all+=w.w});
+  const out=[];for(const s of cut.segment(all)){const w=s.segment.trim();if(!w)continue;if(out.length&&!s.isWordLike&&all[s.index-1]!==' ')out.at(-1).w+=w;else out.push({w,t:at[s.index]??null})}
+  return out;
+}
+const up=w=>/[\u10a0-\u10ff]/.test(w)?w:/^(tr|az|el|lt)$/.test(lines.lang)?w.toLocaleUpperCase(lines.lang):w.toUpperCase();
 function parse(txt){
-  const out=[];
+  const out=[];out.lang=txt.match(/\[la:\s*([a-z]{2,3})/i)?.[1]||'';
   for(const raw of txt.split(/\r?\n/)){
     const tags=[...raw.matchAll(/\[(\d+):(\d+(?:\.\d+)?)\]/g)];
     if(!tags.length)continue;
@@ -125,7 +142,7 @@ function parse(txt){
   }
   out.sort((a,b)=>a.t-b.t);
   out.forEach((l,i)=>{
-    const n=l.words.length,gap=(out[i+1]?.t??l.t+4)-l.t,step=Math.min(gap*.8/Math.max(n,1),.55);
+    l.words=regroup(l.words,out.lang);const n=l.words.length,gap=(out[i+1]?.t??l.t+4)-l.t,step=Math.min(gap*.8/Math.max(n,1),.55);
     l.words.forEach((w,k)=>{w.t??=l.t+k*step});
     l.end=l.t+Math.min(gap,n*step+5);
   });
@@ -138,7 +155,7 @@ let lib=[],world='earth';
 try{world=localStorage.getItem(LOOK)||'earth';if(world==='planet')world='earth';lib=JSON.parse(localStorage.getItem(LIB)||'[]');const s=localStorage.getItem(KEY);if(!lib.length&&s)lib=[{name:'saved',text:s}]}catch{}
 if(Array.isArray(window.LYRICS))for(const q of window.LYRICS)if(q.text?.trim())lib.push({name:String(q.song||''),text:q.text});
 if(lib.length){const p=parse(lib.at(-1).text);if(p.length){lines=p;isSample=false;$('msg').textContent='Your saved lyrics are loaded.'}}
-const norm=s=>s.toLowerCase().replace(/\(.*?\)|\[.*?\]|\s-\s.*(remaster|version|edit).*$|\.\w{2,4}$/g,'').replace(/[^\p{L}\p{N}]/gu,'');
+const norm=s=>s.toLowerCase().replace(/\(.*?\)|\[.*?\]|\s-\s.*(remaster|version|edit).*$|\.\w{2,4}$/g,'').replace(/[^\p{L}\p{M}\p{N}]/gu,'');
 function match(title){
   const n=norm(title);if(!n)return null;
   return lib.findLast(f=>norm(f.name)===n||norm(f.text.match(/\[ti:(.*?)\]/i)?.[1]||'')===n)||lib.findLast(f=>n.length>3&&norm(f.name).includes(n));
@@ -195,13 +212,16 @@ let W=1,H=1;
 const size=()=>{const d=Math.min(devicePixelRatio||1,1.75);W=cv.width=Math.max(1,innerWidth*d|0);H=cv.height=Math.max(1,innerHeight*d|0)};
 addEventListener('resize',size);size();
 const F={round:'900 100px Unbounded, sans-serif',sans:'100px "Archivo Black", sans-serif',serif:'900 100px "Playfair Display", serif',script:'100px "Pinyon Script", cursive',body:'700 100px Inter, system-ui, sans-serif'};
+// the lyric fonts cover Latin letters (two of them Cyrillic and Vietnamese too); other scripts use the heaviest font Windows has for them
+const HEAVY='900 100px "Segoe UI Black","Segoe UI","Yu Gothic UI","Microsoft YaHei UI","Microsoft JhengHei UI","Malgun Gothic","Leelawadee UI","Nirmala UI","Noto Sans",sans-serif';
+const font=(f,s)=>PLAIN.test(s)||(f==='round'||f==='serif')&&HALF.test(s)?F[f]:f==='body'?F.body:HEAVY;
 const clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v));
 const pop=a=>{const p=clamp(a/.32)-1;return 1+2.4*p*p*p+1.4*p*p};
-function fit(txt,f,maxW,maxH){x.font=F[f];const w=x.measureText(txt).width||1;return Math.min(maxW/w,maxH/100)*100}
+function fit(txt,f,maxW,maxH){x.font=font(f,txt);const w=x.measureText(txt).width||1;return Math.min(maxW/w,maxH/100)*100}
 let edgeOn=false;
 function text(txt,f,px,X,Y,col,al=1,align='center'){
   x.save();x.globalAlpha=clamp(al);x.fillStyle=col;x.textAlign=align;x.textBaseline='middle';
-  x.translate(X,Y);x.scale(px/100,px/100);x.font=F[f];if(edgeOn){x.lineJoin='round';x.lineWidth=9;x.strokeStyle='#05030acc';x.strokeText(txt,0,0)}x.fillText(txt,0,0);x.restore();
+  x.translate(X,Y);x.scale(px/100,px/100);x.font=font(f,txt);x.direction=RTL.test(txt)?'rtl':'ltr';if(edgeOn){x.lineJoin='round';x.lineWidth=9;x.strokeStyle='#05030acc';x.strokeText(txt,0,0)}x.fillText(txt,0,0);x.restore();
 }
 const lo=document.createElement('canvas');lo.width=96;lo.height=60;const g=lo.getContext('2d');
 function mesh(base,cols,t,b){
@@ -212,13 +232,14 @@ function mesh(base,cols,t,b){
   });
   x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';x.drawImage(lo,0,0,W,H);
 }
-const wrap=(ws,n)=>{const r=[];let s='';for(const w of ws){if(s&&(s+' '+w).length>n){r.push(s);s=w}else s=s?s+' '+w:w}if(s)r.push(s);return r};
+const rowsOf=(ws,n)=>{const r=[];let c=[];for(const w of ws){if(c.length&&len(join([...c,w]))>n){r.push(c);c=[w]}else c.push(w)}if(c.length)r.push(c);return r};
+const wrap=(ws,n)=>rowsOf(ws,n).map(join);
 
-const width=(s,f)=>{x.font=F[f];return x.measureText(s).width||1};
+const width=(s,f)=>{x.font=font(f,s);return x.measureText(s).width||1};
 const sky=(c,h)=>{const q=x.createLinearGradient(0,0,0,h);c.forEach((k,i)=>q.addColorStop(c.length<2?0:i/(c.length-1),k));x.fillStyle=q;x.fillRect(0,0,W,H)};
 const glowAt=(X,Y,R,c,al)=>{const q=x.createRadialGradient(X,Y,0,X,Y,R);q.addColorStop(0,c);q.addColorStop(1,c+'00');x.globalAlpha=clamp(al);x.fillStyle=q;x.fillRect(X-R,Y-R,R*2,R*2);x.globalAlpha=1};
-const said=(ws,Y,c)=>{if(ws.length<2)return;const p=ws.join(' ');text(p,'body',Math.min(fit(p,'body',W*.8,H*.05),H*.05),W/2,Y,c)};
-function letters(w,f,px,X,Y,put){let k=X-width(w,f)*px/200;for(const[i,c]of[...w].entries()){const cw=width(c,f)*px/100;put(c,i,k+cw/2,Y,cw);k+=cw}}
+const said=(ws,Y,c)=>{if(ws.length<2)return;const p=join(ws);text(p,'body',Math.min(fit(p,'body',W*.8,H*.05),H*.05),W/2,Y,c)};
+function letters(w,f,px,X,Y,put){if(JOINED.test(w))return put(w,0,X,Y,width(w,f)*px/100);const cs=chars(w);let k=X-cs.reduce((a,c)=>a+width(c,f),0)*px/200;for(const[i,c]of cs.entries()){const cw=width(c,f)*px/100;put(c,i,k+cw/2,Y,cw);k+=cw}}
 // ---- colour mix styles; each gets the words so far, age of newest word, time, beat
 const looks=[
  {n:'Candy blur',bg:(t,b)=>mesh('#3a0420',['#ff2f6d','#ff8fb0','#8d0f3f','#ffc2cf'],t,b),
@@ -238,7 +259,7 @@ const looks=[
    const s=fit(w,'script',W*.6,H*.34);
    for(let i=3;i>0;i--)text(w,'script',s,X+W*.02*i,Y-s*.42*i*clamp(a*4),'#1b1715',.22/i);
    text(w,'script',s*grow*pop(a),X,Y,tone('#1b1715'));
-   const p=ws.join(' ');text(p,'sans',Math.min(fit(p,'sans',W*.7,H*.06),H*.06),X,Y+s*.62,'#1b1715');
+   const p=join(ws);text(p,'sans',Math.min(fit(p,'sans',W*.7,H*.06),H*.06),X,Y+s*.62,'#1b1715');
   }},
  {n:'Lemon serif',bg(t,b){const y=H*(.44+Math.sin(t*.6)*.05-b*.05),q=x.createLinearGradient(0,0,0,y);q.addColorStop(0,'#cfc6e6');q.addColorStop(1,'#f4f0f2');x.fillStyle=q;x.fillRect(0,0,W,H);x.fillStyle='#ffe600';x.fillRect(0,y,W,H-y)},
   fg(ws,a,t,b){
@@ -247,7 +268,7 @@ const looks=[
   }},
  {n:'Glitch',bg:(t,b)=>mesh('#1c0338',['#6a0dad','#ff0f7b','#2a0a6b','#d1007a'],t,b),
   fg(ws,a,t,b){
-   const w=ws.at(-1).toUpperCase(),px=fit(w,'sans',W*.7,H*.4)*Math.min(grow,1.15),h=px*1.1,n=34,k=(1-clamp(a/.3))*.3+b*.05+.015;
+   const w=up(ws.at(-1)),px=fit(w,'sans',W*.7,H*.4)*Math.min(grow,1.15),h=px*1.1,n=34,k=(1-clamp(a/.3))*.3+b*.05+.015;
    for(let e=6;e>0;e--)text(w,'sans',px,W/2+e*px*.03*(1+k*2),H/2-e*px*.035*(1+k*2),'#39e6e0',.13);
    for(let i=0;i<n;i++){
     const y=H/2-h/2+i*h/n,d=Math.sin(i*1.9+Math.floor(t*14)*2.3)*Math.sin(i*.37+t*5)*px*k;
@@ -265,15 +286,15 @@ const looks=[
    sky(['#1a0b3b','#7a1f6b','#ff6a4d','#ffc15e'],H*.66);const R=H*(.27+b*.01),Y=H*.5;x.save();x.beginPath();x.arc(W/2,Y,R,0,7);x.clip();const q=x.createLinearGradient(0,Y-R,0,Y+R);q.addColorStop(0,'#fff0a0');q.addColorStop(1,'#ff3d81');x.fillStyle=q;x.fillRect(W/2-R,Y-R,R*2,R*2);x.restore();
    x.fillStyle='#ff7f56';for(let i=0;i<5;i++)x.fillRect(W/2-R,Y+R*(.12+i*.19),R*2,R*(.02+i*.018));
    x.fillStyle='#160a30';x.fillRect(0,H*.66,W,H);x.strokeStyle='#ff4fa3';x.lineWidth=H*.0025;x.beginPath();for(let i=-14;i<15;i++){x.moveTo(W/2+i*W*.045,H*.66);x.lineTo(W/2+i*W*.2,H)}for(let i=0;i<9;i++){const y=H*.66+H*.34*Math.pow((i+(t*.5)%1)/9,2.2);x.moveTo(0,y);x.lineTo(W,y)}x.stroke()},
-  fg(ws,a){const w=ws.at(-1).toUpperCase(),px=fit(w,'sans',W*.78,H*.32)*grow*pop(a);text(w,'sans',px,W/2+px*.03,H*.47+px*.05,'#160a30');text(w,'sans',px,W/2,H*.47,tone('#fff6d6'));said(ws,H*.86,'#ffd9ec')}},
+  fg(ws,a){const w=up(ws.at(-1)),px=fit(w,'sans',W*.78,H*.32)*grow*pop(a);text(w,'sans',px,W/2+px*.03,H*.47+px*.05,'#160a30');text(w,'sans',px,W/2,H*.47,tone('#fff6d6'));said(ws,H*.86,'#ffd9ec')}},
  {n:'Ocean waves',bg(t,b){sky(['#bfeaf5','#6fc6de'],H);const c=['#4fb3d1','#2f93bd','#1c6fa0','#114e7c','#0a345a'];c.forEach((k,i)=>{x.fillStyle=k;x.beginPath();x.moveTo(0,H);for(let u=0;u<=40;u++){const X=u/40*W;x.lineTo(X,H*(.36+i*.135)+Math.sin(u*.32+t*(.7+i*.16)+i*1.9)*H*(.028+b*.012)+Math.sin(u*.13-t*.4+i)*H*.02)}x.lineTo(W,H);x.fill()})},
   fg(ws,a,t){const w=ws.at(-1),px=fit(w,'round',W*.74,H*.3)*grow;letters(w,'round',px,W/2,H*.47,(c,i,X,Y)=>text(c,'round',px*pop(a),X,Y+Math.sin(t*2.4+i*.7)*px*.09,tone('#ffffff')));said(ws,H*.85,'#d3f3ff')}},
  {n:'Blueprint',bg(t){x.fillStyle='#0f3f94';x.fillRect(0,0,W,H);const s=H/24;for(const[k,a,w]of[[1,'#ffffff1c',1],[4,'#ffffff38',1.6]]){x.strokeStyle=a;x.lineWidth=w*H/720;x.beginPath();for(let i=0;i*s*k<W;i++){x.moveTo(i*s*k,0);x.lineTo(i*s*k,H)}for(let i=0;i*s*k<H;i++){x.moveTo(0,i*s*k);x.lineTo(W,i*s*k)}x.stroke()}},
-  fg(ws,a){const w=ws.at(-1).toUpperCase(),px=fit(w,'sans',W*.7,H*.36)*grow,ww=px/100*width(w,'sans'),c=tone('#eaf3ff'),k=clamp(a*4),Y=H*.46,l=W/2-ww/2,r=W/2+ww/2,u=H/720;
-   x.save();x.translate(W/2,Y);x.scale(px/100,px/100);x.font=F.sans;x.textAlign='center';x.textBaseline='middle';x.lineWidth=2.4;x.strokeStyle=c;x.setLineDash([260*k,260]);x.strokeText(w,0,0);x.globalAlpha=.16;x.fillStyle=c;x.fillText(w,0,0);x.restore();
+  fg(ws,a){const w=up(ws.at(-1)),px=fit(w,'sans',W*.7,H*.36)*grow,ww=px/100*width(w,'sans'),c=tone('#eaf3ff'),k=clamp(a*4),Y=H*.46,l=W/2-ww/2,r=W/2+ww/2,u=H/720;
+   x.save();x.translate(W/2,Y);x.scale(px/100,px/100);x.font=font('sans',w);x.textAlign='center';x.textBaseline='middle';x.lineWidth=2.4;x.strokeStyle=c;x.setLineDash([260*k,260]);x.strokeText(w,0,0);x.globalAlpha=.16;x.fillStyle=c;x.fillText(w,0,0);x.restore();
    x.strokeStyle='#ffffffb0';x.lineWidth=1.5*u;x.beginPath();const y=Y+px*.62;x.moveTo(l,y);x.lineTo(l+(r-l)*k,y);for(const X of[l,r]){x.moveTo(X,y-9*u);x.lineTo(X,y+9*u)}x.stroke();text(Math.round(ww/u)+' mm','body',H*.026,W/2,y+H*.032,'#ffffffc0',k);said(ws,H*.86,'#cfe0ff')}},
  {n:'Comic dots',bg(t,b){x.fillStyle='#ffd21f';x.fillRect(0,0,W,H);x.fillStyle='#ff5a36';const s=H/22;for(let j=0;j<24;j++)for(let i=0;i*s<W+s;i++){const X=i*s+(j%2?s/2:0),Y=j*s*.95,r=s*.48*clamp((Math.hypot(X-W/2,Y-H/2)/(W*.5)-.35+Math.sin(t*.7)*.06)*1.3)*(1+b*.25);if(r>.4){x.beginPath();x.arc(X,Y,r,0,7);x.fill()}}},
-  fg(ws,a,t,b){const w=ws.at(-1).toUpperCase(),px=fit(w,'sans',W*.6,H*.3)*grow,k=pop(a),R=Math.max(px*width(w,'sans')/200+H*.12,H*.24)*k;x.save();x.translate(W/2,H*.46);x.rotate(-.07);
+  fg(ws,a,t,b){const w=up(ws.at(-1)),px=fit(w,'sans',W*.6,H*.3)*grow,k=pop(a),R=Math.max(px*width(w,'sans')/200+H*.12,H*.24)*k;x.save();x.translate(W/2,H*.46);x.rotate(-.07);
    for(const[g,c]of[[1.06,'#111'],[1,'#fff']]){x.fillStyle=c;x.beginPath();for(let i=0;i<28;i++){const q=i/28*6.2832,r=(i%2?.80:1)*g*(1+(i*7%5)*.03);x.lineTo(Math.cos(q)*R*r,Math.sin(q)*Math.min(R,H*.34)*r)}x.closePath();x.fill()}
    for(let e=5;e>0;e--)text(w,'sans',px,e*px*.016,e*px*.016,'#111');text(w,'sans',px,0,0,tone('#ff2e4d'));x.restore();said(ws,H*.88,'#111')}},
  {n:'Vinyl',bg(t,b){sky(['#f3d9b1','#d98f5c'],H);const R=H*.41,X=W/2,Y=H*.44;x.fillStyle='#0003';x.beginPath();x.arc(X+R*.05,Y+R*.07,R,0,7);x.fill();x.fillStyle='#141214';x.beginPath();x.arc(X,Y,R,0,7);x.fill();x.strokeStyle='#ffffff12';x.lineWidth=R*.006;for(let i=0;i<22;i++){x.beginPath();x.arc(X,Y,R*(.42+i*.026),0,7);x.stroke()}
@@ -283,7 +304,7 @@ const looks=[
    x.fillStyle='#fff';for(let i=0;i<70;i++){x.globalAlpha=.25+.5*Math.abs(Math.sin(t+i));x.fillRect(hash(i,1,2)*W,hash(i,3,4)*H*.6,H*.003,H*.003)}x.globalAlpha=1;x.fillStyle='#020a12';x.beginPath();x.moveTo(0,H);for(let i=0;i<=30;i++)x.lineTo(i/30*W,H*(.9-.09*hash(i,7,7)));x.lineTo(W,H);x.fill()},
   fg(ws,a){const r=wrap(ws,18),px=Math.min(...r.map(l=>fit(l,'serif',W*.76,H*.44/r.length)));r.forEach((l,i)=>text(l,'serif',px,W/2,H*.48+(i-(r.length-1)/2)*px*1.1,tone('#effff8'),.55+clamp(a*3)*.45))}},
  {n:'Checkerboard',bg(t,b){x.fillStyle='#f4f1ea';x.fillRect(0,0,W,H);x.fillStyle='#111';const n=16,s=W/n,o=(t*.35)%2*s;for(let i=-3;i<n+1;i++)for(let j=0;j*s<H+s;j++)if((i+j)&1){const f=(u,v)=>[u+Math.sin(v/H*5+t)*s*.35,v+Math.sin(u/W*6+t*.8)*s*(.3+b*.2)],X=i*s+o,Y=j*s-s*.5;x.beginPath();[[X,Y],[X+s,Y],[X+s,Y+s],[X,Y+s]].forEach(p=>x.lineTo(...f(...p)));x.fill()}},
-  fg(ws,a){const w=ws.at(-1).toUpperCase(),px=fit(w,'sans',W*.6,H*.3)*grow,ww=px*width(w,'sans')/100+px*.5,k=clamp(a*6);x.save();x.translate(W/2,H/2);x.rotate(-.035);x.fillStyle='#ff3b30';x.fillRect(-ww/2*k,-px*.72,ww*k,px*1.44);text(w,'sans',px,0,px*.04,tone('#ffffff'),k);x.restore()}},
+  fg(ws,a){const w=up(ws.at(-1)),px=fit(w,'sans',W*.6,H*.3)*grow,ww=px*width(w,'sans')/100+px*.5,k=clamp(a*6);x.save();x.translate(W/2,H/2);x.rotate(-.035);x.fillStyle='#ff3b30';x.fillRect(-ww/2*k,-px*.72,ww*k,px*1.44);text(w,'sans',px,0,px*.04,tone('#ffffff'),k);x.restore()}},
  {n:'Chalkboard',bg(){x.fillStyle='#22392f';x.fillRect(0,0,W,H);for(let i=0;i<7;i++)glowAt(hash(i,2,1)*W,hash(i,5,1)*H,H*.5,'#dfeee4',.05);x.strokeStyle='#8a5a34';x.lineWidth=H*.05;x.strokeRect(0,0,W,H)},
   fg(ws,a){const r=wrap(ws,20),px=Math.min(H*.3,...r.map(l=>fit(l,'script',W*.8,H*.6/r.length)));r.forEach((l,i)=>{const y=H*.48+(i-(r.length-1)/2)*px*1.05;for(let e=0;e<3;e++)text(l,'script',px,W/2+(hash(e,i,3)-.5)*px*.02,y+(hash(e,i,4)-.5)*px*.02,tone('#f7f5ea'),.5)});x.strokeStyle='#ffd97a';x.lineWidth=H*.008;x.lineCap='round';x.beginPath();x.moveTo(W*.36,H*.86);x.quadraticCurveTo(W*.5,H*.835,W*(.36+.28*clamp(a*3)),H*.857);x.stroke()}},
  {n:'Confetti',bg(t,b){x.fillStyle='#fff7ee';x.fillRect(0,0,W,H);const c=['#ff4d6d','#ffb703','#2ec4b6','#3a86ff','#8338ec'];for(let i=0;i<90;i++){const s=H*(.012+hash(i,1,1)*.022),v=.05+hash(i,2,2)*.09,y=((hash(i,3,3)+t*v)%1.1-.05)*H;x.save();x.translate(hash(i,4,4)*W+Math.sin(t+i)*s*2,y);x.rotate(t*(1+hash(i,5,5)*2)+i);x.fillStyle=c[i%5];if(i%3)x.fillRect(-s,-s*.45,s*2,s*.9);else{x.beginPath();x.arc(0,0,s*.7,0,7);x.fill()}x.restore()}},
@@ -291,11 +312,11 @@ const looks=[
  {n:'Rainy window',bg(t,b){mesh('#081420',['#1f4d78','#c9742d','#12324f','#7a2f5a'],t*.4,b*.4);for(let i=0;i<110;i++){const X=hash(i,1,8)*W,s=H*(.004+hash(i,2,8)*.011),y=((hash(i,3,8)+t*(i%6?.004:.12))%1.15)*H;x.fillStyle='#ffffff40';if(!(i%6))x.fillRect(X-s*.25,y-H*.16,s*.5,H*.16);x.beginPath();x.arc(X,y,s,0,7);x.fill();x.fillStyle='#ffffffb0';x.beginPath();x.arc(X-s*.3,y-s*.3,s*.28,0,7);x.fill()}},
   fg(ws,a){const r=wrap(ws,16),px=Math.min(...r.map(l=>fit(l.toLowerCase(),'body',W*.78,H*.46/r.length)));r.forEach((l,i)=>{x.save();x.shadowColor='#000a';x.shadowBlur=H*.03;text(l.toLowerCase(),'body',px,W/2,H*.48+(i-(r.length-1)/2)*px*1.06,tone('#f3f8ff'),.45+clamp(a*3)*.5);x.restore()})}},
  {n:'Kaleidoscope',bg(t,b){const c=['#ff006e','#fb5607','#ffbe0b','#3a86ff','#8338ec','#06d6a0'],m=Math.hypot(W,H)*.82;x.save();x.translate(W/2,H/2);x.rotate(t*.08);for(let r=5;r>0;r--)for(let i=0;i<12;i++){const q=i*Math.PI/6+(r%2?t*.1:-t*.13),R=m*(r/5)*(1+b*.05);x.fillStyle=c[(i+r*2)%6];x.beginPath();x.moveTo(0,0);x.lineTo(Math.cos(q)*R,Math.sin(q)*R);x.lineTo(Math.cos(q+.262)*R*.72,Math.sin(q+.262)*R*.72);x.lineTo(Math.cos(q+.5236)*R,Math.sin(q+.5236)*R);x.fill()}x.restore();x.fillStyle='#0b0620c0';x.beginPath();x.ellipse(W/2,H/2,Math.min(W*.42,H*.62),H*.27,0,0,7);x.fill()},
-  fg(ws,a){const w=ws.at(-1).toUpperCase(),px=fit(w,'sans',Math.min(W*.68,H),H*.26)*Math.min(grow,1.1)*pop(a);text(w,'sans',px,W/2,H*.5,tone('#ffffff'))}},
+  fg(ws,a){const w=up(ws.at(-1)),px=fit(w,'sans',Math.min(W*.68,H),H*.26)*Math.min(grow,1.1)*pop(a);text(w,'sans',px,W/2,H*.5,tone('#ffffff'))}},
  {n:'Cut-out letters',bg(){x.fillStyle='#c9b79c';x.fillRect(0,0,W,H);x.fillStyle='#ffffff30';for(let i=0;i<7;i++){x.save();x.translate(hash(i,1,6)*W,hash(i,2,6)*H);x.rotate(hash(i,3,6)*3);x.fillRect(-W*.17,-H*.13,W*.34,H*.26);x.restore()}},
   fg(ws,a){const w=ws.at(-1),px=fit(w,'round',W*.68,H*.32)*grow,P=[['#111','#fff'],['#fff','#111'],['#d62828','#fff'],['#f6c90e','#111'],['#1d4e89','#fff']],f=['sans','serif','round','body'];letters(w,'round',px,W/2,H*.46,(c,i,X,Y,cw)=>{if(a<i*.03&&i)return;const h=hash(i,w.charCodeAt(0),w.length),[p,q]=P[h*5|0];x.save();x.translate(X,Y+(h-.5)*px*.2);x.rotate((hash(i,w.length,9)-.5)*.3);x.shadowColor='#0007';x.shadowBlur=px*.06;x.shadowOffsetY=px*.03;x.fillStyle=p;x.fillRect(-cw*.54,-px*.6,cw*1.08,px*1.2);x.shadowColor='transparent';text(c,f[i%4],Math.min(px,fit(c,f[i%4],cw*.9,px)),0,px*.03,q);x.restore()});said(ws,H*.86,'#3b2a18')}},
  {n:'Wall of words',bg(t){x.fillStyle='#d7ff3e';x.fillRect(0,0,W,H)},
-  fg(ws,a,t,b){const w=ws.at(-1).toUpperCase(),n=5,h=H/n,ww=width(w+' ','sans')*h/100*.98;for(let r=0;r<n;r++){const o=((t*.05*(r%2?1:-1)*W)%ww+ww)%ww;for(let X=o-ww;X<W+ww;X+=ww){const mid=r===2;text(w,'sans',h*.98,X,h*(r+.54),mid?tone('#111111'):'#111',mid?1:.13+b*.1,'left')}}}},
+  fg(ws,a,t,b){const w=up(ws.at(-1)),n=5,h=H/n,ww=width(w+' ','sans')*h/100*.98;for(let r=0;r<n;r++){const o=((t*.05*(r%2?1:-1)*W)%ww+ww)%ww;for(let X=o-ww;X<W+ww;X+=ww){const mid=r===2;text(w,'sans',h*.98,X,h*(r+.54),mid?tone('#111111'):'#111',mid?1:.13+b*.1,'left')}}}},
  {n:'Lava lamp',bg(t,b){sky(['#2b0a3d','#5b1257'],H);x.save();x.filter='none';for(let i=0;i<9;i++){const s=H*(.09+hash(i,1,5)*.13),y=H*(.5+.62*Math.sin(t*(.14+hash(i,2,5)*.13)+i*2.2)),X=W*(.08+hash(i,3,5)*.84),q=x.createRadialGradient(X-s*.2,y-s*.3,0,X,y,s*(1+b*.1));q.addColorStop(0,'#ffd166');q.addColorStop(.55,'#ff7b3a');q.addColorStop(.96,'#f0386b');q.addColorStop(1,'#f0386b00');x.fillStyle=q;x.beginPath();x.ellipse(X,y,s*(1+b*.1),s*(1.12+.14*Math.sin(t+i)),0,0,7);x.fill()}x.restore()},
   fg(ws,a){const w=ws.at(-1),px=fit(w,'round',W*.76,H*.32)*grow*pop(a);x.save();x.shadowColor='#2b0a3dcc';x.shadowBlur=H*.05;text(w,'round',px,W/2,H*.47,tone('#fff3dc'));x.restore();said(ws,H*.86,'#ffe3c2')}}
 ];
@@ -309,7 +330,7 @@ const pops=new WeakMap();
 function popSet(l){
   let p=pops.get(l);if(p&&p.f===ink.freq)return p.s;
   let h=7;for(const w of l.words)for(const c of w.w)h=Math.imul(h^c.charCodeAt(0),16777619)>>>0;h=(h^h>>>15)>>>0;
-  const c=l.words.map((w,i)=>({i,n:w.w.toLowerCase().replace(/[^\p{L}\p{N}']/gu,'')})).filter(o=>o.n.length>2&&!SMALL.has(o.n)).sort((a,b)=>b.n.length-a.n.length||a.i-b.i);
+  const c=l.words.map((w,i)=>({i,n:w.w.toLowerCase().replace(/[^\p{L}\p{M}\p{N}']/gu,'')})).filter(o=>(o.n.length>2||o.n.length>1&&TIGHT.test(o.n))&&!SMALL.has(o.n)).sort((a,b)=>b.n.length-a.n.length||a.i-b.i);
   const n=!ink.freq?0:ink.freq===2?Math.ceil(l.words.length/3):(h%10<7?1:0)+(l.words.length>7&&h%3===0?1:0);
   const s=new Set(c.slice(0,n).map(o=>o.i));pops.set(l,{f:ink.freq,s});return s;
 }
@@ -334,7 +355,16 @@ const SPAN=[[1,1],[.76,1.34],[.58,1.72]];
 const sizeOf=n=>{const[a,b]=SPAN[ink.loud]||SPAN[1];return a+(b-a)*Math.pow(n,1.25)};
 let grow=1;  // size of the newest word in the colour mix scenes
 
-let mix=-1;  // which colour mix style, or -1 for a new one every line
+let mixes=[];  // the colour mix styles picked, or none for all of them
+const mixSeed=Math.random()*1e6|0;let mixRun=[],mixRunOf='';
+// a random style for each line, never the same one twice in a row, and the same again if the song is rewound
+function mixFor(i){
+  const from=mixes.length?mixes:looks.map((_,j)=>j),n=from.length;if(n<2)return from[0];
+  const key=from.join();if(mixRunOf!==key){mixRunOf=key;mixRun=[]}
+  while(mixRun.length<=i){const k=mixRun.length;mixRun.push(k?(mixRun[k-1]+1+Math.floor(hash(k,mixSeed,n)*(n-1)))%n:Math.floor(hash(0,mixSeed,n)*n)%n)}
+  return from[mixRun[i]];
+}
+const mixList=m=>[...new Set((Array.isArray(m)?m:[m]).filter(v=>Number.isInteger(v)&&v>=0&&v<looks.length))];
 let tone=c=>c;  // recolours the colour mix scenes, only when the person has chosen colours
 
 // ---- planet look: drawn once per screen size, then reused
@@ -455,9 +485,9 @@ function drawPlanet(l,t,b){
   text(n.toLocaleDateString([],{weekday:'long',month:'long',day:'numeric'}),'body',m*.026,e,m*.06,'#fff',.85,'right');
   text(n.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}).replace(/\s?[AP]M$/i,''),'body',m*.085,e,m*.12,'#fff',1,'right');
   if(!l||t-offset>=l.end||!l.words.length)return;
-  const now=t-offset,ws=l.words.map(w=>w.w.toUpperCase()),edge=X-R*(hole?2.5:2),room=wide?edge-W*.05:W*.88,rows=wrap(ws,wide?15:14);
-  x.font=F.sans;const sp=x.measureText(' ').width,ahead=!!env||isSample,size=l.words.map((w,i)=>sizeOf(ink.loud&&(ahead||now>=w.t)?loudOf(l,i):.42));
-  let q=0;const plan=rows.map(o=>{const w=o.split(' ').map(s=>({s,f:ahead?size[q]:1,g:size[q++],w:x.measureText(s).width}));return{w,wide:w.reduce((a,b)=>a+b.w*b.f,0)+sp*(w.length-1),tall:Math.max(...w.map(b=>b.f))}});
+  const now=t-offset,ws=l.words.map(w=>up(w.w)),edge=X-R*(hole?2.5:2),room=wide?edge-W*.05:W*.88,rows=rowsOf(ws,wide?15:14),rtl=ws.some(w=>RTL.test(w)),tight=ws.filter(w=>TIGHT.test(w)).length>ws.length/2;
+  x.font=F.sans;const sp=x.measureText(' ').width*(tight?.18:1),ahead=!!env||isSample,size=l.words.map((w,i)=>sizeOf(ink.loud&&(ahead||now>=w.t)?loudOf(l,i):.42));
+  let q=0;const plan=rows.map(o=>{const w=o.map(s=>({s,f:ahead?size[q]:1,g:size[q++],w:width(s,'sans')}));return{w,wide:w.reduce((a,b)=>a+b.w*b.f,0)+sp*(w.length-1),tall:Math.max(...w.map(b=>b.f))}});
   const widest=Math.max(...plan.map(r=>r.wide)),tall=plan.reduce((a,r)=>a+r.tall,0),easy=ink.loud?.86:1,flat=Math.max(...plan.map(r=>r.w.reduce((a,b)=>a+b.w,0)+sp*(r.w.length-1))),
     px=Math.min(room/flat*100*easy,H*(wide?.13:.075)*easy,H*(wide?.5:.24)/rows.length*easy,room/widest*100,H*(wide?.56:.28)/tall),gap=sp*px/100;
   const hot=popSet(l);let k=0;let top=(wide?hole?H*.26:Y:ty+m*.14)-(wide?tall/2:.5)*px*1.08;plan.forEach(o=>{
@@ -465,7 +495,8 @@ function drawPlanet(l,t,b){
     top+=o.tall*px*1.08;const base=top-px*.18*o.tall;
     for(const{s:w,f,g,w:mw}of o.w){
       const ww=mw*px*f/100,a=now-l.words[k].t,z=px*g,y=base-z*.35;
-      if(a>=0)text(w,'sans',z*pop(a),cx+ww/2,y+(1-clamp(a/.25))*z*.25,hot.has(k)?popCol():mainCol(),a/.12);
+      const at=rtl?2*(wide?edge-full:(W-full)/2)+full-cx-ww/2:cx+ww/2;
+      if(a>=0)text(w,'sans',z*pop(a),at,y+(1-clamp(a/.25))*z*.25,hot.has(k)?popCol():mainCol(),a/.12);
       cx+=ww+gap;k++;
     }
   });
@@ -485,7 +516,7 @@ function frame(now){
   const t=clock-offset;beat=Math.max(level(clock),beat*.9);hearNow();
   let i=lines.findLastIndex(l=>l.t<=t);
   if(now-shownAt>200){shownAt=now;showTime()}
-  const l=lines[i],look=looks[mix>=0?mix:Math.max(i,0)*7%looks.length];
+  const l=lines[i],look=looks[mixFor(Math.max(i,0))];
   if(world!=='mix'){edgeOn=true;drawPlanet(l,clock,beat);edgeOn=false;if(!isReal){x.fillStyle=grain;x.fillRect(0,0,W,H)}return requestAnimationFrame(frame)}
   look.bg(clock,beat);
   if(l&&t<l.end){const said=l.words.filter(w=>w.t<=t);if(said.length){const hot=popSet(l).has(said.length-1);grow=ink.loud?.62+.5*sizeOf(loudOf(l,said.length-1)):1;tone=c=>hot&&(ink.pop||ink.main)?popCol():ink.main||c;look.fg(said.map(w=>w.w),t-said.at(-1).t,clock,beat)}}
@@ -555,12 +586,16 @@ function thumbs(){
   [world,W,H,space,spaceKey]=keep;
 }
 thumbs();
-const setLook=k=>{world=lookNames[k]||k==='pic'&&wall?k:'earth';$('look').value=world;for(const t of $('tiles').children)t.setAttribute('aria-pressed',t.dataset.k===world);for(const t of $('styles').children)t.setAttribute('aria-pressed',world==='mix'&&+t.dataset.m===mix);try{localStorage.setItem(LOOK,world);localStorage.setItem(LOOK+'-mix',mix)}catch{}};
+const mixSay=()=>{const n=mixes.map(m=>looks[m].n);$('mixnote').textContent=world!=='mix'?'Tap one or more. With two or more, each line gets a random one of them.':!n.length?'All of them are on. Tap a style to use only that one.':n.length===1?n[0]+' is on. Tap more to switch between them.':n.length>4?n.length+' styles are on. Each line gets a random one.':'Switching between '+n.slice(0,-1).join(', ')+' and '+n.at(-1)+'.'};
+const setLook=k=>{world=lookNames[k]||k==='pic'&&wall?k:'earth';$('look').value=world;for(const t of $('tiles').children)t.setAttribute('aria-pressed',t.dataset.k===world);for(const t of $('styles').children)t.setAttribute('aria-pressed',world==='mix'&&(+t.dataset.m<0?!mixes.length:mixes.includes(+t.dataset.m)));mixSay();try{localStorage.setItem(LOOK,world);localStorage.setItem(LOOK+'-mix',JSON.stringify(mixes))}catch{}};
 // ---- colour mix styles and the wallpaper search
 $('styles').innerHTML=`<button class="tile" data-m="-1"><b style="background:conic-gradient(#ff2f6d,#ffd21f,#3dffb0,#23c8ff,#8338ec,#ff2f6d)"></b>All of them</button>`+looks.map((l,i)=>`<button class="tile" data-m="${i}"><b></b>${l.n}</button>`).join('');
-const pickLook=(k,m)=>{if(m!=null){mix=m;window.appMix?.(m)}if(k!=='pic'){$('look').value=k;$('look').dispatchEvent(new Event('change'))}else setLook('pic')};
-for(const t of $('styles').children)t.onclick=()=>{pickLook('mix',+t.dataset.m);sheets()};
-try{mix=clamp(Math.trunc(+(localStorage.getItem(LOOK+'-mix')??-1))||0,-1,looks.length-1)}catch{}
+const pickLook=(k,m)=>{if(m!=null){mixes=mixList(m);window.appMix?.(mixes)}if(k!=='pic'){$('look').value=k;$('look').dispatchEvent(new Event('change'))}else setLook('pic')};
+for(const t of $('styles').children)t.onclick=()=>{
+  const m=+t.dataset.m,on=world==='mix'?mixes:[];  // coming from a planet starts a fresh pick
+  pickLook('mix',m<0?[]:on.includes(m)?on.filter(v=>v!==m):[...on,m]);
+};
+try{mixes=mixList(JSON.parse(localStorage.getItem(LOOK+'-mix')||'[]'))}catch{}
 let styled=false;
 function styleThumbs(){  // drawn by the styles themselves, on the main canvas between two frames
   if(styled)return;styled=true;const keep=[W,H,grow,tone],c=document.createElement('canvas');W=c.width=320;H=c.height=200;grow=1;tone=c=>c;
@@ -575,7 +610,7 @@ function sift(){
   const q=plain($('wsay').value),h=hits(q);$('found').replaceChildren();$('wmsg').hidden=true;
   for(const t of $('tiles').children)t.hidden=!!q&&!h.some(o=>o.k===t.dataset.k&&o.m==null);
   for(const t of $('styles').children)t.hidden=!!q&&!h.some(o=>o.m===+t.dataset.m);
-  $('mixhead').hidden=[...$('styles').children].every(t=>t.hidden);
+  $('mixhead').hidden=$('mixnote').hidden=[...$('styles').children].every(t=>t.hidden);
 }
 $('wsay').oninput=sift;
 let asked=0;
@@ -645,7 +680,7 @@ window.wall={say,live(o){  // follow another player
       const f=s&&!s.lrc&&match(s.title);setEnv(s?.env);lines=s?.lrc?parse(s.lrc):f?parse(f.text):[];setArt(o.art||null);
     }
     if('pos'in o){Object.assign(ext,{pos:o.pos,at:performance.now()});if(ext.playing!==o.playing||playing!==true){ext.playing=o.playing;playing=true;showPlay()}}
-  },now:()=>hasSong||ext.on?(songName+' '+songBy).replace(/_/g,' ').replace(/\([^)]*(mp3|official|lyric|audio|video)[^)]*\)|\[[^\]]*\]/gi,'').replace(/\s+/g,' ').trim():'',art:setArt,look:setLook,mix(m){mix=clamp(m|0,-1,looks.length-1);setLook(world)},async picture(src,by){await setWall(src,by);setLook('pic')},ink:setInk,pause:()=>setPlay(false),
+  },now:()=>hasSong||ext.on?(songName+' '+songBy).replace(/_/g,' ').replace(/\([^)]*(mp3|official|lyric|audio|video)[^)]*\)|\[[^\]]*\]/gi,'').replace(/\s+/g,' ').trim():'',art:setArt,look:setLook,mix(m){mixes=mixList(m);setLook(world)},async picture(src,by){await setWall(src,by);setLook('pic')},ink:setInk,pause:()=>setPlay(false),
   words(lrc){lines=parse(lrc)},
   play(src,name,lrc,cover,by,loud){
     ext.live=false;setEnv(loud);

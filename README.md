@@ -4,12 +4,12 @@ A free, open source Windows app that plays your own music and lights up every wo
 
 Website: https://lyric-wallpaper.netlify.app
 
-Download it from [Releases](https://github.com/Inthistowntiktok/lyric-wallpaper/releases/latest). It needs Windows 10 or 11 (64-bit) and about 10 GB free.
+Download it from the website. It needs Windows 10 or 11 (64-bit) and about 10 GB free.
 
 ## What is here
 
 - `src`: the app. `app.py` is the program, `live.py` follows songs in other apps, `index.html`, `app.js` and `worlds.js` are the screen, and `worlds` holds the planet maps.
-- `setup`: the setup program and the small launcher.
+- `setup`: the setup program, the script it runs, and the small launcher.
 - `site`: the website.
 - `build.sh`: builds the setup file.
 

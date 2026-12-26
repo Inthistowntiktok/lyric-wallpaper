@@ -1,5 +1,3 @@
 LyricWallpaperSetup.exe
-setup/install.ps1
-setup/LyricWallpaper.exe
-setup/launcher.res
+setup/build/
 __pycache__/

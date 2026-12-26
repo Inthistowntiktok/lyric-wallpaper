@@ -1,5 +1,5 @@
 """Lyric Wallpaper: a small local app. Songs are turned into timed lyrics on this PC."""
-import atexit, difflib, hashlib, json, mimetypes, os, re, secrets, shutil, struct, subprocess, sys, tempfile, threading, time, traceback, webbrowser
+import atexit, difflib, hashlib, json, mimetypes, os, re, secrets, shutil, struct, subprocess, sys, tempfile, threading, time, traceback, unicodedata, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
@@ -42,19 +42,27 @@ def load_model(gpu=None):
 def listen(path, job):
     """Return [[word, start, end], ...] with None between phrases. path can also be sound already in memory."""
     global MODEL
+    lang = song_language()
     for attempt in range(2):
         try:
             if MODEL is None:
                 job["msg"] = "Loading the speech model. The first time can take a while."
                 MODEL = load_model(False if attempt else None)
             job["msg"] = "Listening to the song"
-            segs, info = MODEL[0].transcribe(path if hasattr(path, "dtype") else str(path), beam_size=5, language="en", word_timestamps=True,
+            segs, info = MODEL[0].transcribe(path if hasattr(path, "dtype") else str(path), beam_size=5, language=None if lang == "auto" else lang, word_timestamps=True,
+                                             language_detection_segments=5, language_detection_threshold=0.6,
                                              condition_on_previous_text=False, hallucination_silence_threshold=2)
-            words = []
+            job["lang"], words = info.language, []
             for s in segs:
                 for w in s.words or []:
                     t = re.sub(r"[<>\[\]\s]+", " ", w.word).strip()
-                    if t:
+                    if not t:
+                        continue
+                    last = words[-1] if words else None
+                    # languages without spaces are heard in small pieces: put Latin words and loose marks back together
+                    if last and TIGHT.search(s.text) and not w.word[:1].isspace() and (LATIN.match(t) and LATIN.search(last[0][-1]) or not re.search(r"\w", t) or unicodedata.category(t[0])[0] == "M"):
+                        last[0], last[2] = last[0] + t, float(w.end)
+                    else:
                         words.append([t, float(w.start), float(w.end)])
                 words.append(None)
                 job["progress"] = min(0.99, s.end / max(info.duration, 1))
@@ -87,6 +95,45 @@ def loudness(sound, rate=16000):
     return [int(v) for v in np.clip((db - lo) / max(hi - lo, 3), 0, 1) * 100]
 
 
+# ---------- languages
+LANGS = set("af am ar as az ba be bg bn bo br bs ca cs cy da de el en es et eu fa fi fo fr gl gu ha haw he hi hr ht hu hy id is it ja jw ka kk km kn ko la lb ln lo lt lv mg mi mk ml mn mr ms mt my ne nl nn no oc pa pl ps pt ro ru sa sd si sk sl sn so sq sr su sv sw ta te tg th tk tl tr tt uk ur uz vi yi yo yue zh".split())
+# scripts written without spaces: Thai, Lao, Tibetan, Burmese, Khmer, Japanese and Chinese
+TIGHT_SET = "\u0e00-\u0fff\u1000-\u109f\u1780-\u17ff\u3000-\u30ff\u3400-\u9fff\uf900-\ufaff\uff00-\uff9f\U00020000-\U0003ffff"
+TIGHT, LATIN = re.compile(f"[{TIGHT_SET}]"), re.compile(r"[A-Za-z0-9\u00c0-\u024f'’-]")
+
+
+def song_language():
+    lang = prefs().get("lang", "en")
+    return lang if lang in LANGS or lang == "auto" else "en"
+
+
+def glue(words):
+    """Join words, with a space only where the script uses one."""
+    out = ""
+    for w in words:
+        out += w if not out or TIGHT.match(out[-1]) and TIGHT.match(w) else " " + w
+    return out
+
+
+def wide(text):
+    return sum(2 if TIGHT.match(c) and unicodedata.category(c)[0] != "M" else 1 for c in text)
+
+
+def pieces(line):
+    """Split pasted text the way it is heard: by spaces, and by letter where there are no spaces."""
+    out = []
+    for word in line.split():
+        if not TIGHT.search(word):
+            out.append(word)
+            continue
+        for part in re.findall(f"[{TIGHT_SET}]|[^{TIGHT_SET}]+", word):
+            if out and (unicodedata.category(part[0])[0] == "M" or not re.search(r"\w", part)):
+                out[-1] += part
+            else:
+                out.append(part)
+    return out
+
+
 # ---------- lyrics files
 def stamp(t):
     c = max(0, round(t * 100))
@@ -96,7 +143,7 @@ def stamp(t):
 def to_lines(words):
     lines, cur = [], []
     for w in words:
-        if cur and (w is None or w[1] - cur[-1][2] > 0.8 or len(" ".join(x[0] for x in cur)) + len(w[0]) > 42):
+        if cur and (w is None or w[1] - cur[-1][2] > 0.8 or wide(glue(x[0] for x in cur)) + wide(w[0]) > 42):
             lines.append(cur)
             cur = []
         if w:
@@ -104,22 +151,25 @@ def to_lines(words):
     return lines + ([cur] if cur else [])
 
 
-def to_lrc(lines, title):
-    out = [f"[ti:{title}]"]
+def to_lrc(lines, title, lang=None):
+    out = [f"[ti:{title}]"] + ([f"[la:{lang}]"] if lang else [])
     for ln in lines:
-        out.append(f"[{stamp(ln[0][1])}]" + " ".join(f"<{stamp(w[1])}>{w[0]}" for w in ln))
+        text = ""
+        for i, w in enumerate(ln):
+            text += ("" if not i or TIGHT.match(ln[i - 1][0][-1]) and TIGHT.match(w[0]) else " ") + f"<{stamp(w[1])}>{w[0]}"
+        out.append(f"[{stamp(ln[0][1])}]" + text)
     return "\n".join(out) + "\n"
 
 
 def norm(w):
-    return re.sub(r"[^\w]", "", w.lower())
+    return re.sub(r"[^\w]", "", unicodedata.normalize("NFKC", w).casefold())
 
 
 def align(text, words):
     """Put the times that were heard onto the words the person pasted in."""
     rows = []
     for ln in text.splitlines():
-        ln = re.sub(r"\[[^\]]*\]|<[^>]*>", " ", ln).split()
+        ln = pieces(re.sub(r"\[[^\]]*\]|<[^>]*>", " ", ln))
         if ln:
             rows.append(ln)
     want = [(r, w) for r, ln in enumerate(rows) for w in ln]
@@ -186,7 +236,7 @@ def safe(name):
 def save_lrc(job):
     LYRICS.mkdir(parents=True, exist_ok=True)
     (LYRICS / (safe(job["name"]) + ".lrc")).write_text(job["lrc"], encoding="utf-8")
-    (CACHE / (job["hash"] + ".json")).write_text(json.dumps({k: job[k] for k in ("words", "lrc", "env") if k in job}), encoding="utf-8")
+    (CACHE / (job["hash"] + ".json")).write_text(json.dumps({k: job[k] for k in ("words", "lrc", "env", "lang") if k in job}), encoding="utf-8")
 
 
 # ---------- picture search
@@ -310,21 +360,21 @@ def live_find(title, artist, key):
 
 
 # ---------- jobs
-def run(job, path):
+def run(job, path, again=False):
     try:
         with LOCK:
             job["path"], job["progress"] = path, 0
             with open(path, "rb") as f:
                 job["hash"] = hashlib.file_digest(f, "sha256").hexdigest()[:24]
             saved = CACHE / (job["hash"] + ".json")
-            if saved.exists():
+            if saved.exists() and not again:
                 job.update(json.loads(saved.read_text(encoding="utf-8")))
             else:
                 job["words"] = listen(path, job)
                 lines = to_lines(job["words"])
                 if not lines:
                     raise ValueError("No words were heard in that song.")
-                job["lrc"] = to_lrc(lines, job["name"])
+                job["lrc"] = to_lrc(lines, job["name"], job.get("lang"))
                 save_lrc(job)
             if "env" not in job:
                 try:
@@ -391,7 +441,7 @@ class Web(BaseHTTPRequestHandler):
         if u.path == "/":
             return self.reply((HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
         if u.path == "/job" and job:
-            return self.reply({k: job.get(k) for k in ("state", "msg", "progress", "name", "by", "lrc", "env")}
+            return self.reply({k: job.get(k) for k in ("state", "msg", "progress", "name", "by", "lrc", "env", "lang")}
                               | {"cover": bool(job.get("hash")) and (CACHE / (job["hash"] + ".cover")).exists()})
         if u.path == "/prefs":
             return self.reply(prefs())
@@ -502,8 +552,10 @@ class Web(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(size))
             if u.path == "/prefs":
                 new = {}
-                if isinstance(data.get("mix"), int):
-                    new["mix"] = max(-1, min(99, data["mix"]))
+                if isinstance(data.get("mix"), list):
+                    new["mix"] = [m for m in data["mix"][:60] if type(m) is int and 0 <= m < 99]
+                if data.get("lang") in LANGS or data.get("lang") == "auto":
+                    new["lang"] = data["lang"]
                 if "by" in data:
                     new["by"] = str(data["by"])[:200]
                 if "look" in data:
@@ -515,13 +567,22 @@ class Web(BaseHTTPRequestHandler):
                 if LIVE and data["do"] in ("toggle", "seek"):
                     LIVE.asks.put((data["do"], float(data.get("pos") or 0)))
                 return self.reply({"ok": True})
+            if u.path == "/again":
+                job = JOBS[data["id"]]
+                if job["state"] == "work":
+                    raise ValueError("It is still listening.")
+                if job.get("path") and Path(job["path"]).is_file():
+                    job.update(state="work", msg="Waiting", progress=0)
+                    threading.Thread(target=run, args=(job,), kwargs={"path": job["path"], "again": True}, daemon=True).start()
+                    return self.reply({"id": data["id"]})
+                raise ValueError("Open the song's file again, then try this.")
             if u.path == "/fix":
                 job = JOBS[data["id"]]
                 text = str(data["text"])[:60000]
                 if len(re.findall(r"(?m)^\s*\[\d+:\d+(?:\.\d+)?\]\s*\S", text)) >= 5:  # already timed
                     job["lrc"] = text
                 else:
-                    job["lrc"] = to_lrc(align(text, job["words"]), job["name"])
+                    job["lrc"] = to_lrc(align(text, job["words"]), job["name"], job.get("lang"))
                 save_lrc(job)
                 return self.reply({"lrc": job["lrc"]})
         except (LookupError, TypeError, ValueError) as e:

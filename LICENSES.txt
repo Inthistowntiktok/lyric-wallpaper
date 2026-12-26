@@ -11,6 +11,7 @@ Included in this app
 
 Downloaded from their official sources during setup, each under its own license
 - Python                Python Software Foundation License   https://www.python.org
+                        (packaged by https://github.com/astral-sh/python-build-standalone)
 - faster-whisper        MIT          https://github.com/SYSTRAN/faster-whisper
 - CTranslate2           MIT          https://github.com/OpenNMT/CTranslate2
 - Whisper speech model  MIT          https://github.com/openai/whisper
@@ -19,6 +20,7 @@ Downloaded from their official sources during setup, each under its own license
 - ONNX Runtime          MIT          https://github.com/microsoft/onnxruntime
 - NumPy                 BSD-3-Clause and others   https://numpy.org
 - tqdm                  MPL-2.0 and MIT   https://github.com/tqdm/tqdm
+- proxy_tools           MIT          https://pypi.org/project/proxy_tools (a built copy is inside the setup file)
 - pywebview             BSD-3-Clause https://github.com/r0x0r/pywebview
 - PyAudioWPatch         Apache-2.0   https://github.com/s0d3s/PyAudioWPatch
 - PyWinRT               MIT          https://github.com/pywinrt/pywinrt

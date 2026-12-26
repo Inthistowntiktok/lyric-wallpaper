@@ -15,6 +15,7 @@ textarea{display:block;height:44vh;resize:vertical;line-height:1.5}
 #pane{position:fixed;inset:0;z-index:3;display:flex;flex-direction:column;gap:10px;padding:12px 0 0;background:#1c1c22}#pane[hidden]{display:none}.ptop{display:flex;align-items:center;gap:8px;padding:0 14px}.ptop .find{flex:1;margin:0}.ptop .seg{margin:0}.ptop .seg button{flex:none;padding:0 14px;white-space:nowrap}.ptop .pill{white-space:nowrap}
 .ib{width:44px;height:44px;border-radius:50%;display:grid;place-items:center}.ib:hover{background:var(--fill)}.grow{flex:1;font-size:14px;color:var(--dim);text-align:center}#webbox{flex:1;background:#fff}
 @media(max-width:900px){.ptop{flex-wrap:wrap}.grow{order:9;flex-basis:100%}.grow:empty{display:none}}
+.tick{visibility:hidden;font-size:20px;font-weight:600}#langs [aria-pressed=true] .tick{visibility:visible}#langs .row[hidden]{display:none}#lagain{margin-bottom:14px}
 .end{display:flex;justify-content:flex-end;gap:10px;margin-top:14px}`;
 document.head.append(st);
 const X=document.querySelector('.x').outerHTML,chev=document.querySelector('#lsong .row>svg').outerHTML;
@@ -27,6 +28,19 @@ const row=(list,t,small,color,path,fn)=>{$(list).insertAdjacentHTML('beforeend',
 const sheets=()=>document.querySelectorAll('dialog[open]').forEach(d=>d.close());
 row('lpic','Find a cover','Free pictures to use','#32ade6','<circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/>',()=>{$('dpic').showModal();$('pq').select()});
 row('llyr','Fix words','Paste the right lyrics','#34c759','<path d="m5 13 4 4L19 7"/>',()=>id?$('dfix').showModal():wall.say('Add a song first.'));
+// ---- song language
+const CODES='es zh hi ar pt bn ru ja pa de jw ko fr te mr tr ta vi ur it th gu fa pl uk kn ml my or su ha uz sd am ne nl ro tl yue ms id sv el cs hu az be he fi da no nn sk bg hr sr bs sl lt lv et sq mk is ga ka hy kk ky tg tk tt mn ps si km lo as sa ca eu gl oc br cy lb mt fo af sw so yo ln sn mg mi haw ht yi la ba bo'.split(' ').filter(c=>!['or','ga','ky'].includes(c));
+const nameIn=(c,l)=>{try{const n=new Intl.DisplayNames([l],{type:'language'}).of(c);return n&&n!==c?n:''}catch{return''}};
+const real=c=>c==='jw'?'jv':c;
+const LANGS=[['en','English',''],['auto','Work it out for me','Can guess wrong, mostly when a song starts with a long intro'],...CODES.map(c=>{const e=nameIn(real(c),'en')||c,o=nameIn(real(c),real(c));return[c,e,o&&o.toLowerCase()!==e.toLowerCase()?o:'']}).sort((a,b)=>a[1].localeCompare(b[1]))];
+let lang='en';const langName=()=>(LANGS.find(l=>l[0]===lang)||LANGS[0])[1];
+document.body.insertAdjacentHTML('beforeend',`<dialog id="dlang" class="sheet wide"><header><h2>Song language</h2>${X}</header><div class="in"><p class="note">Pick the language before you add a song. English songs work best on English.</p><div class="find"><input id="lq" type="search" aria-label="Search for a language" placeholder="Search a language" autocomplete="off"></div><div class="list" id="lagain" hidden></div><div class="list" id="langs"></div></div></dialog>`);
+$('langs').innerHTML=LANGS.map(l=>`<button class="row" data-l="${l[0]}"><span>${l[1]}${l[2]?`<small>${l[2]}</small>`:''}</span><b class="tick" aria-hidden="true">✓</b></button>`).join('');
+const plainText=t=>t.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'');
+$('lq').oninput=()=>{const q=plainText($('lq').value.trim());for(const b of $('langs').children)b.hidden=!!q&&!plainText(b.querySelector('span').textContent).includes(q)};
+function showLang(){for(const b of $('langs').children)b.setAttribute('aria-pressed',b.dataset.l===lang);const s=$('rlang')?.querySelector('small');if(s)s.textContent=langName()}
+$('langs').onclick=e=>{const b=e.target.closest('button');if(!b)return;lang=b.dataset.l;showLang();savePrefs({lang});wall.say('Songs you add now are heard in: '+langName()+'.')};
+const openLang=()=>{$('lq').value='';$('lq').oninput();$('lagain').hidden=!id;showLang();$('dlang').showModal()};
 const api2=()=>window.pywebview?.api;
 const box=()=>{const b=$('webbox').getBoundingClientRect(),d=devicePixelRatio;return[b.left*d,b.top*d,b.width*d,b.height*d].map(Math.round)};
 const KINDS=[['Lyrics','lyrics'],['About','song meaning']];
@@ -51,6 +65,11 @@ for(const[b,k]of[['ulyr','lyrics']])$(b).onclick=()=>{$('wnote').textContent='';
 window.paneUrl=u=>{if(document.activeElement!==$('wq'))$('wq').value=u};
 window.paneNote=t=>{$('wnote').textContent=t};
 new ResizeObserver(()=>{if(!$('pane').hidden)api2()?.place?.(box())}).observe($('webbox'));
+row('lsong','Song language','English','#ff9f0a','<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5.500 5 12.500 0 18M12 3c-5 5.500-5 12.500 0 18"/>',openLang);$('lsong').lastChild.id='rlang';
+row('lagain','Listen to this song again','Uses the language you picked and replaces the words it has now','#30d158','<path d="M4 12a8 8 0 1 0 3-6.200M4 4v5h5"/>',async()=>{
+  const n=id;try{const j=await api('/again',{method:'POST',body:JSON.stringify({id:n})});
+    go(async()=>j,'Listening again')}catch(e){fail(e.message)}
+});
 const glass='<circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/>';
 row('lsong','Search the web','Look up anything about a song','#5e5ce6',glass,openWeb);
 $('lpic').insertAdjacentHTML('beforebegin','<div class="list" id="ltop"></div>');row('ltop','Search the web','Look up anything about a song','#5e5ce6',glass,openWeb);
@@ -136,7 +155,7 @@ window.appMix=m=>savePrefs({mix:m});
 window.appWall=async q=>(await api('/find?kind=wall&q='+encodeURIComponent(q))).map(p=>({title:p.title,by:p.by,src:src(p.n),async use(){
   let r=await fetch(src(p.n,1));if(!r.ok)r=await fetch(src(p.n));if(!r.ok)throw 0;const blob=await r.blob();
   await wall.picture(URL.createObjectURL(blob),p.by);await api('/wall',{method:'POST',body:blob});savePrefs({look:'pic',by:p.by})}}));
-api('/prefs').then(p=>{if(p.mix!=null)wall.mix(p.mix);if(p.look==='pic')wall.picture('/wall?key='+encodeURIComponent(key),p.by).catch(()=>{});else if(p.look)wall.look(p.look);if(p.ink)wall.ink(p.ink);window.appInk=ink=>savePrefs({ink})}).catch(()=>{});
+api('/prefs').then(p=>{if(p.lang){lang=p.lang;showLang()}if(p.mix!=null)wall.mix(p.mix);if(p.look==='pic')wall.picture('/wall?key='+encodeURIComponent(key),p.by).catch(()=>{});else if(p.look)wall.look(p.look);if(p.ink)wall.ink(p.ink);window.appInk=ink=>savePrefs({ink})}).catch(()=>{});
 $('look').addEventListener('change',()=>savePrefs({look:$('look').value}));
 window.appSong=f=>go(()=>api('/song',{method:'POST',body:f,headers:{'X-Name':encodeURIComponent(f.name)}}),'Opening '+f.name);
 $('dfix').onclose=async()=>{
