@@ -1,0 +1,32 @@
+LYRIC WALLPAPER: CREDITS AND LICENSES
+
+Included in this app
+- Sun, planet, Moon, Saturn ring and star maps: Solar System Scope, https://www.solarsystemscope.com/textures/
+  Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/). Based on NASA data.
+  Changes: resized, compressed, relit and recolored in the app.
+- Pluto map: NASA / Johns Hopkins University Applied Physics Laboratory / Southwest Research
+  Institute. Public domain.
+- Europa map (Ice world): NASA / JPL / USGS. Public domain.
+- Setup program made with NSIS (zlib/libpng license), https://nsis.sourceforge.io
+
+Downloaded from their official sources during setup, each under its own license
+- Python                Python Software Foundation License   https://www.python.org
+- faster-whisper        MIT          https://github.com/SYSTRAN/faster-whisper
+- CTranslate2           MIT          https://github.com/OpenNMT/CTranslate2
+- Whisper speech model  MIT          https://github.com/openai/whisper
+- PyAV                  BSD-3-Clause https://github.com/PyAV-Org/PyAV  (uses FFmpeg, https://ffmpeg.org)
+- tokenizers, huggingface-hub   Apache-2.0   https://github.com/huggingface
+- ONNX Runtime          MIT          https://github.com/microsoft/onnxruntime
+- NumPy                 BSD-3-Clause and others   https://numpy.org
+- tqdm                  MPL-2.0 and MIT   https://github.com/tqdm/tqdm
+- pywebview             BSD-3-Clause https://github.com/r0x0r/pywebview
+- PyAudioWPatch         Apache-2.0   https://github.com/s0d3s/PyAudioWPatch
+- PyWinRT               MIT          https://github.com/pywinrt/pywinrt
+- NVIDIA cuBLAS, cuDNN  NVIDIA's own license, only on PCs with an NVIDIA card
+Each package's full license text is installed with it, inside the app's venv folder.
+
+Fonts loaded from Google Fonts, all under the SIL Open Font License: Archivo Black, Inter,
+Pinyon Script, Playfair Display, Unbounded.
+
+Lyric Wallpaper is an independent project. It is not made, sponsored or endorsed by any
+company or organization named here or by any music service.
