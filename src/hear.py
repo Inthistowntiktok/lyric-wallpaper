@@ -40,6 +40,15 @@ class Hear:
     def share(self):
         return sum(b - a for a, b in self.ranges) / self.dur if self.dur else 0.0
 
+    def gap(self):
+        """The first place that has not been heard yet."""
+        t = 0.0
+        for a, b in self.ranges:
+            if a > t + 2:
+                break
+            t = max(t, b)
+        return round(max(0.0, t - 1), 1)
+
     def known(self, t):
         return any(a - 0.2 <= t <= b + 0.2 for a, b in self.ranges)
 
@@ -56,6 +65,7 @@ class Hear:
         if self.stop.is_set():
             return
         ear, checked = self.make_ear(), time.monotonic()  # the only place that opens the sound for a video
+        print("listening to", getattr(ear, "name", "?"), getattr(ear, "rate", "?"))
         try:
             while not self.stop.is_set():
                 for at, block in ear.read():
@@ -128,7 +138,9 @@ class Hear:
             a = max(start, done - 5)  # some sound from before, so words make sense
             piece = sound[int((a - start) * RATE):int((end - start) * RATE)]
             peak = float(np.abs(piece).max()) if len(piece) else 0.0
-            found = self.words(piece / max(peak, 0.02) * 0.9, a) if peak > 1e-3 else []
+            t0 = time.monotonic()
+            found = self.words(piece / max(peak, 0.004) * 0.9, a) if peak > 1e-3 else []
+            print(f"heard {a:.1f}-{end:.1f}s peak {peak:.3f} words {len(found)} in {time.monotonic() - t0:.1f}s")
             edge = end + 1 if over else end - 0.3 if last_piece else end - 0.6  # a word cut in half waits for the next piece
             fresh = [w for w in found if w[1] >= done - 0.15 and w[2] <= edge]
             to = end if over else end - 0.5 if last_piece else max(fresh[-1][2] + 0.02 if fresh else done, end - 1.6)

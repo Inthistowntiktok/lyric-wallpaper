@@ -108,33 +108,72 @@ const keep=blob=>{if(id)api('/cover?id='+id,{method:'POST',body:blob}).catch(()=
 window.appCover=keep;
 $('pform').onsubmit=e=>{e.preventDefault();find()};
 // ---- a YouTube video, playing in its own page in the corner while the lyrics follow it
-let vid=null,ears=null,lastPos=0,tap=null;
-st.textContent+=`#mini{position:fixed;right:16px;bottom:16px;z-index:1;display:flex;flex-direction:column;border-radius:18px;overflow:hidden;background:#1c1c22;box-shadow:inset 0 0 0 1px #ffffff24,0 18px 50px #0009}#mini[hidden],#tap[hidden]{display:none}#mini div{display:flex;gap:2px;padding:4px 6px}#mini div button{flex:1;min-height:40px;padding:0 8px;border-radius:12px;font-size:14px;font-weight:600;white-space:nowrap}#mini div button:hover{background:var(--fill)}#mbox{background:#000}
+let vid=null,ears=null,lastPos=0,tap=null,small=false,words=true,waitFor=null;  // small: video put away. words: lyrics showing. waitFor: learning the song first
+st.textContent+=`#mini{position:fixed;right:16px;bottom:16px;z-index:1;display:flex;flex-direction:column;border-radius:18px;overflow:hidden;background:#1c1c22;box-shadow:inset 0 0 0 1px #ffffff24,0 18px 50px #0009}#mini[hidden],#tap[hidden]{display:none}#mini div{display:flex;gap:2px;padding:4px 6px}#mini div button{flex:1;min-height:40px;padding:0 8px;border-radius:12px;font-size:14px;font-weight:600;white-space:nowrap}#mini div button:hover{background:var(--fill)}#mbox{background:#000}#mini #mload{display:block;padding:2px 10px 10px}#mini[hidden] *{display:none}#mload[hidden]{display:none!important}#mini #mload button{display:flex;width:100%;min-height:34px;padding:0 4px;align-items:center;justify-content:space-between;font-size:13px}.meter{display:block;height:6px;border-radius:6px;background:#ffffff2e;overflow:hidden}.meter b{display:block;height:100%;width:0;border-radius:6px;background:#30d158;transition:width .5s}#mini .ic{flex:0 0 40px;display:grid;place-items:center;padding:0}#mini .ic svg{width:18px;height:18px}#mini.away{opacity:0;pointer-events:none}#mini{transition:opacity .4s}
+#askv .row small{white-space:normal}#lwait{position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);z-index:2;width:min(460px,92vw);padding:26px;border-radius:28px;background:var(--sheet);box-shadow:inset 0 0 0 1px #ffffff1f,0 30px 90px #000a;text-align:center}#lwait[hidden]{display:none}#lwait strong{display:block;font-size:20px;margin-bottom:14px}#lwait .meter{height:10px}#lwait p{margin:12px 0 18px;color:var(--dim);font-size:15px}#lwait .end{justify-content:center;margin:0}
 #tap{position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);z-index:2;width:min(560px,92vw);padding:26px;border-radius:28px;background:var(--sheet);box-shadow:inset 0 0 0 1px #ffffff1f,0 30px 90px #000a;text-align:center}#tap p{margin:0 0 8px;color:var(--dim);font-size:15px}#tap strong{display:block;min-height:2.5em;font-size:26px;line-height:1.25;margin:6px 0}#tap .big{width:100%;min-height:72px;border-radius:22px;background:#fff;color:#111;font-size:19px;font-weight:700;margin:8px 0 12px}#tap .end{justify-content:center;margin:0}`;
-document.body.insertAdjacentHTML('beforeend',`<section id="mini" aria-label="Video" hidden><div><button id="mlyr">Add lyrics</button><button id="mbig">Bigger</button><button id="mstop">Stop</button></div><div id="mbox"></div></section>
+document.body.insertAdjacentHTML('beforeend',`<section id="mini" aria-label="Video" hidden><div><button id="mlyr">Add lyrics</button><button class="ic" id="msmall" aria-label="Minimize video" title="Minimize video"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18h12"/></svg></button><button class="ic" id="mbig" aria-label="Bigger video" title="Bigger video"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5h5v5M10 19H5v-5M19 5l-6 6M5 19l6-6"/></svg></button><button class="ic" id="mstop" aria-label="Stop video" title="Stop video"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><div id="mload" hidden><button id="mwords"><span id="mpct"></span><span id="mshow"></span></button><i class="meter" role="progressbar" aria-label="Lyrics loaded" aria-valuemin="0" aria-valuemax="100"><b></b></i></div><div id="mbox"></div></section>
+<dialog id="askv" class="sheet"><header><h2>New song</h2>${X}</header><div class="in"><p class="note" id="asknote"></p><div class="list"><button class="row" data-a="now"><span>Play now, lyrics loading<small>They show a few seconds late this time</small></span></button><button class="row" data-a="off"><span>Play now, lyrics off<small>They load in the background for next time</small></span></button><button class="row" data-a="wait"><span>Wait until the lyrics are done<small id="asktime"></small></span></button></div></div></dialog>
+<section id="lwait" aria-label="Getting the lyrics ready" hidden><strong id="lwtext">Getting the lyrics ready</strong><i class="meter" role="progressbar" aria-label="Lyrics loaded" aria-valuemin="0" aria-valuemax="100"><b></b></i><p id="lwtime"></p><div class="end"><button class="pill go" id="lwplay">Play it now</button><button class="pill" id="lwstop">Stop</button></div></section>
 <section id="tap" aria-label="Tap along" hidden><p id="tapnum"></p><strong id="tapnow"></strong><p id="tapnext"></p><button class="big" id="tapgo">Tap when this line starts</button><div class="end"><button class="pill" id="tapback">Go back a line</button><button class="pill" id="tapstop">Cancel</button></div></section>`);
+let turnOf=Promise.resolve();const ctl=(...a)=>turnOf=turnOf.then(()=>api2()?.control(...a)).catch(()=>{});  // one at a time, in order
 const miniBox=()=>{const b=$('mbox').getBoundingClientRect(),d=devicePixelRatio;return[b.left*d,b.top*d,b.width*d,b.height*d].map(Math.round)};
 function placeMini(){  // beside the player bar, and smaller while a menu is open so it does not cover the menu
-  if(!vid)return;const m=document.querySelector('dialog[open]')||(tap?$('tap'):null),side=(innerWidth-(m?m.offsetWidth:450))/2-28,w=Math.round(Math.min(420,Math.max(220,side)));
-  $('mini').style.width=w+'px';$('mbox').style.height=Math.round(w*.6)+'px';
+  if(!vid)return;const m=document.querySelector('dialog[open]')||(tap?$('tap'):waitFor?$('lwait'):null),side=(innerWidth-(m?m.offsetWidth:450))/2-28,w=Math.round(Math.min(420,Math.max(220,side)));
+  $('mini').style.width=w+'px';$('mbox').style.height=small?'0':Math.round(w*.6)+'px';
+  $('msmall').title=small?'Show video':'Minimize video';$('msmall').setAttribute('aria-label',$('msmall').title);$('msmall').querySelector('path').setAttribute('d',small?'M5 7h14v10H5z':'M6 18h12');
+  if(small)return api2().tuck();
   api2().zoom(w/880);api2().place(miniBox());
 }
 addEventListener('resize',placeMini);
 for(const d of document.querySelectorAll('dialog'))new MutationObserver(placeMini).observe(d,{attributes:true,attributeFilter:['open']});
+const mins=t=>{t=Math.max(0,Math.round(t));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')};
+function showLoad(p){  // how much of the lyrics is loaded
+  vid.share=p=Math.min(100,Math.max(p,vid.share||0));const done=!vid.listening||p>=97;if(done)p=100;
+  $('mload').hidden=!vid.listening;$('mpct').textContent=done?'Lyrics loaded':p?'Lyrics '+p+'%':'Getting lyrics ready';$('mshow').textContent=words?'Hide':'Show';$('mwords').setAttribute('aria-label',(words?'Hide':'Show')+' lyrics. '+$('mpct').textContent);
+  for(const m of document.querySelectorAll('.meter')){m.firstChild.style.width=p+'%';m.setAttribute('aria-valuenow',p)}
+  if(waitFor)$('lwtext').textContent=p?'Lyrics '+p+'% loaded':'Getting the lyrics ready';
+  return done;
+}
+const putWords=()=>{if(vid&&!tap)wall.words(words&&!waitFor?vid.lrc||'':'')};
 window.watchVideo=v=>{
-  if(es)stopLive();sheets();const same=vid;vid=v;id=v.key;lastPos=0;$('pane').hidden=true;$('work').hidden=true;$('mini').hidden=false;$('mlyr').textContent=v.lrc?'Fix lyrics':'Add lyrics';placeMini();
+  if(es)stopLive();sheets();const same=vid;if(waitFor)endWait();vid=v;id=v.key;lastPos=0;words=true;if(!same)small=false;$('pane').hidden=true;$('work').hidden=true;$('mini').hidden=false;$('mlyr').textContent=v.lrc?'Fix lyrics':'Add lyrics';const ready=showLoad(v.share||0);placeMini();
   wall.live({song:{id:v.key,title:v.title,artist:v.by,dur:v.dur,lrc:v.lrc},art:v.saved?'/cover?id='+v.key+'&key='+encodeURIComponent(key):null});
-  wall.late(0);wall.say(v.lrc?'Playing '+v.title+'.':v.listening?'Listening. The first time, words show up a few seconds late.':'No lyrics for this one yet. Click Add lyrics.');
-  if(!v.lrc&&waiting){$('fixed').value=waiting;waiting='';$('dfix').showModal()}
+  wall.late(0);wall.say('Playing '+v.title+'.');
   if(!ears){ears=new EventSource('/bars?key='+encodeURIComponent(key));ears.onmessage=e=>window.livelyAudioListener(JSON.parse(e.data).map(n=>n/100));ears.onerror=closeEars}  // for the moving bars
   if(!same)follow(0);
+  if(!v.lrc&&waiting){$('fixed').value=waiting;waiting='';return $('dfix').showModal()}
+  if(!ready){
+    ctl('pause');const left=Math.max(0,(v.dur||0)-(v.from||0));
+    $('asknote').textContent=v.share?`${v.share}% of the lyrics for this song are loaded.`:'The app has to hear this song once to write its lyrics.';
+    $('asktime').textContent='It plays through quietly first'+(left?', about '+mins(left):'')+', then starts over with lyrics';
+    $('askv').returnValue='';$('askv').showModal();
+  }
 };
+for(const b of document.querySelectorAll('#askv [data-a]'))b.onclick=()=>$('askv').close(b.dataset.a);
+$('askv').addEventListener('close',()=>{
+  if(!vid)return;const a=$('askv').returnValue;
+  if(a==='wait')return startWait();
+  words=a!=='off';putWords();showLoad(vid.share||0);ctl('play');wall.say(words?'Playing. Lyrics show a few seconds late this time.':'Playing with lyrics off. They are loading for next time.');
+});
+$('mwords').onclick=()=>{words=!words;putWords();showLoad(vid.share||0)};
+$('msmall').onclick=()=>{small=!small;placeMini();if(small)wall.say('Video minimized. It keeps playing.')};
+// ---- wait: play the song through quietly once, then start over with the lyrics
+function startWait(){
+  waitFor={from:Date.now(),end:0};$('lwait').hidden=false;putWords();showLoad(vid.share||0);placeMini();
+  ctl('soft');if(vid.from>1)ctl('seek',vid.from);ctl('play');
+}
+function endWait(){waitFor=null;$('lwait').hidden=true;ctl('loud')}
+function waitDone(){
+  endWait();vid.share=100;vid.listening=false;words=true;showLoad(100);putWords();wall.late(0);placeMini();ctl('seek',0);ctl('play');wall.say(vid.lrc?'Lyrics are ready. Enjoy!':'No words were heard in this one. You can add them yourself.');
+}
+$('lwplay').onclick=()=>{endWait();placeMini();putWords();ctl('seek',0);ctl('play');wall.say('Playing. Lyrics that are loaded show on time.')};
+$('lwstop').onclick=()=>endVideo();
 window.heardWords=d=>{  // words made on this PC while the video plays
   if(!vid||d.id!==vid.key||tap)return;
-  if(d.note)return wall.say(d.note);
-  vid.lrc=d.lrc;$('mlyr').textContent=d.lrc?'Fix lyrics':'Add lyrics';wall.words(d.lrc);
-  if(d.late<=9)wall.late(d.late,d.until);else wall.late(0);
-  $('msg').textContent=d.late>9?'Learning the words: '+d.share+'%. They will be in time when you play this again.':d.lrc?'Heard '+d.share+'% of the song. Next time the words are right on time.':'Listening for words.';
+  if(d.note){if(waitFor)$('lwtime').textContent=d.note;return wall.say(d.note)}
+  vid.lrc=d.lrc;$('mlyr').textContent=d.lrc?'Fix lyrics':'Add lyrics';if(d.late<=9)wall.late(d.late,d.until);else wall.late(0);
+  putWords();if(showLoad(d.share)&&waitFor)waitDone();
 };
 const closeEars=()=>{ears?.close();ears=null};
 async function follow(missed){
@@ -142,22 +181,30 @@ async function follow(missed){
   if(!vid)return;
   if(!s){if(missed>12)return endVideo(false,'The video was closed.')}
   else if(s.id!==vid.id){endTap();vid={...vid,id:s.id};api2().use('video')}  // YouTube went on to another video
-  else if(s.ad){wall.live({pos:lastPos,playing:false});$('msg').textContent='An ad is playing. The lyrics wait for it.'}
-  else{lastPos=s.pos;wall.live({pos:s.pos,playing:s.playing})}
+  else if(s.ad){wall.live({pos:lastPos,playing:false});$('msg').textContent=$('lwtime').textContent='An ad is playing. The lyrics wait for it.'}
+  else{
+    lastPos=s.pos;wall.live({pos:s.pos,playing:s.playing});const w=waitFor,dur=s.dur||vid.dur;
+    if(w&&dur){
+      $('lwtime').textContent=w.end?'Almost done…':'Playing quietly so the app can hear it. About '+mins(dur-s.pos)+' left.';
+      if(!w.end&&s.pos>dur-.8){w.end=Date.now();ctl('pause')}  // stop here, or YouTube starts the next video
+      if(w.end&&Date.now()-w.end>9000)waitDone();
+    }
+  }
   setTimeout(follow,350,s?0:missed+1);
 }
 function endVideo(keepOpen,msg){
-  if(!vid)return;vid=null;id='';endTap();closeEars();$('mini').hidden=true;wall.late(0);wall.live(null);api2()?.zoom(1);
+  if(!vid)return;if(waitFor)endWait();else ctl('loud');vid=null;id='';small=false;if($('askv').open)$('askv').close();endTap();closeEars();$('mini').hidden=true;wall.late(0);wall.live(null);api2()?.zoom(1);
   if(!keepOpen)api2()?.hide();if(msg!==undefined||!keepOpen)wall.say(msg||'Video stopped.');
 }
 $('mstop').onclick=()=>endVideo();
+new MutationObserver(()=>$('mini').classList.toggle('away',small&&$('bar').classList.contains('off'))).observe($('bar'),{attributes:true,attributeFilter:['class']});  // a minimized video hides with the player bar
 const hearAgain=()=>{wall.words('');wall.late(0);window.appLive('seek',0);api2().use('video')};
 $('mbig').onclick=()=>{endVideo(true);$('pane').hidden=false;requestAnimationFrame(()=>api2().place(box()))};
 $('mlyr').onclick=()=>$('dfix').showModal();
 // ---- tap along: give plain lyrics their times by hand
 function tapAlong(text){
   const ls=text.split(/\r?\n/).map(l=>l.replace(/\[[^\]]*\]|<[^>]*>/g,' ').replace(/\s+/g,' ').trim()).filter(Boolean);
-  if(!ls.length)return;tap={ls,at:[]};wall.words('');$('tap').hidden=false;placeMini();showTap();$('tapgo').focus();window.appLive('seek',0);if(vid)api2().control('play');
+  if(!ls.length)return;tap={ls,at:[]};wall.words('');$('tap').hidden=false;placeMini();showTap();$('tapgo').focus();window.appLive('seek',0);if(vid)ctl('play');
 }
 function showTap(){const n=tap.at.length,l=tap.ls;$('tapnum').textContent=n?`Line ${n+1} of ${l.length}`:'The song starts over. Tap, or press Space, right when each line starts.';$('tapnow').textContent=l[n]||'';$('tapnext').textContent=l[n+1]?'Next: '+l[n+1]:'This is the last line.';$('tapback').disabled=!n}
 const endTap=()=>{tap=null;$('tap').hidden=true;placeMini()};
@@ -194,7 +241,7 @@ function startLive(){
   };
   es.onerror=()=>stopLive('Listening stopped.');
 }
-window.appLive=(what,pos)=>vid?api2().control(what,pos||0):api('/control',{method:'POST',body:JSON.stringify({do:what,pos})}).catch(()=>{});
+window.appLive=(what,pos)=>vid?ctl(what,pos||0):api('/control',{method:'POST',body:JSON.stringify({do:what,pos})}).catch(()=>{});
 window.appLrc=text=>{if(id)api('/fix',{method:'POST',body:JSON.stringify({id,text})}).catch(()=>{})};
 $('msg').textContent='Tap the note to add a song, or drop an MP3 here.';
 const show=(t,p)=>{$('work').hidden=false;$('wtext').textContent=t;$('wbar').style.width=(p||0)*100+'%';$('wclose').hidden=true};

@@ -905,7 +905,7 @@ class WebSearch:
         self.quiet()
         self.hearing = start_hearing(job, info["dur"] or 0, lambda d: self.main.run_js("heardWords(" + json.dumps(d) + ")"))
         self.main.run_js("watchVideo(" + json.dumps({"id": info["id"], "key": key, "title": title, "by": by, "dur": info["dur"] or 0,
-                                                     "lrc": job["lrc"], "listening": self.hearing.writing, "saved": (CACHE / (key + ".cover")).exists()}) + ")")
+                                                     "lrc": job["lrc"], "listening": self.hearing.writing, "share": min(100, round(self.hearing.share() * 100)), "from": self.hearing.gap(), "saved": (CACHE / (key + ".cover")).exists()}) + ")")
 
     def playing(self):
         now = self.pane.run_js(PLAYING) if self.pane else None
@@ -924,10 +924,18 @@ class WebSearch:
             globals()["HEARING"] = None
 
     def control(self, what, pos=0):
-        if self.pane and what in ("toggle", "play", "seek"):
-            act = {"toggle": "v.paused?v.play():v.pause()", "play": "v.play()", "seek": f"v.currentTime={max(0.0, float(pos))}"}[what]
+        if self.pane and what in ("toggle", "play", "pause", "seek", "soft", "loud"):
+            act = {"toggle": "v.paused?v.play():v.pause()", "play": "v.play()", "pause": "v.pause()", "seek": f"v.currentTime={max(0.0, float(pos))}",
+                   # quiet while it learns a song, then back to how loud it was
+                   "soft": "if(!v.dataset.was)v.dataset.was=v.volume+(v.muted?'m':'');v.muted=false;v.volume=.12",
+                   "loud": "if(v.dataset.was){v.volume=parseFloat(v.dataset.was);v.muted=v.dataset.was.endsWith('m');delete v.dataset.was}"}[what]
             # adverts are left alone
             self.pane.run_js("(()=>{const v=document.querySelector('video');if(v&&!document.querySelector('.ad-showing')){" + act + "}})()")
+
+    def tuck(self):
+        """Put the video away while it keeps playing, like a browser tab in the background."""
+        if self.pane:
+            self.pane.hide()
 
     def zoom(self, size):
         if size >= 1:
@@ -1043,6 +1051,9 @@ def app_window(url):
 
         def zoom(self, size):
             web.zoom(size)
+
+        def tuck(self):
+            web.tuck()
 
     win = webview.create_window("Lyric Wallpaper", url, js_api=Api(), width=1280, height=760,
                                 min_size=(480, 400), background_color="#0B0410")
