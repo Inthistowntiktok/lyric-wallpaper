@@ -457,6 +457,8 @@ class Web(BaseHTTPRequestHandler):
             return self.reply(prefs())
         if u.path == "/wall" and (DATA / "wallpaper.img").is_file():
             return self.reply((DATA / "wallpaper.img").read_bytes(), "image/jpeg")
+        if u.path == "/bars":
+            return self.bars()
         if u.path == "/live":
             return self.live()
         if u.path == "/livecover":
@@ -478,6 +480,23 @@ class Web(BaseHTTPRequestHandler):
         if u.path == "/audio" and job and job.get("path"):
             return self.audio(Path(job["path"]))
         self.reply({"error": "Not found"}, code=404)
+
+    def bars(self):
+        """The sound bars while a video plays, about 30 times a second."""
+        self.close_connection = True
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        gone = 0
+        try:
+            while gone < 60:
+                hearing = HEARING
+                gone = 0 if hearing else gone + 1
+                self.wfile.write(b"data: " + json.dumps(hearing.bars() if hearing else [0] * 48).encode() + b"\n\n")
+                time.sleep(0.033)
+        except Exception:
+            pass  # the page moved on
 
     def live(self):
         """Keep one connection open and send what is playing, plus the sound bars, about 30 times a second."""
@@ -886,7 +905,7 @@ class WebSearch:
         self.quiet()
         self.hearing = start_hearing(job, info["dur"] or 0, lambda d: self.main.run_js("heardWords(" + json.dumps(d) + ")"))
         self.main.run_js("watchVideo(" + json.dumps({"id": info["id"], "key": key, "title": title, "by": by, "dur": info["dur"] or 0,
-                                                     "lrc": job["lrc"], "listening": bool(self.hearing), "saved": (CACHE / (key + ".cover")).exists()}) + ")")
+                                                     "lrc": job["lrc"], "listening": self.hearing.writing, "saved": (CACHE / (key + ".cover")).exists()}) + ")")
 
     def playing(self):
         now = self.pane.run_js(PLAYING) if self.pane else None
@@ -900,7 +919,9 @@ class WebSearch:
         """Stop listening and keep the words heard so far."""
         if self.hearing:
             self.hearing.stop.set()
+            self.hearing.threads[0].join(4)  # the sound is closed before anything opens it again
             self.hearing = None
+            globals()["HEARING"] = None
 
     def control(self, what, pos=0):
         if self.pane and what in ("toggle", "play", "seek"):
@@ -923,6 +944,9 @@ VIDEO = ("(()=>{const id=" + VIDEO_ID + ",v=document.querySelector('video');if(!
          "return{id,title:document.title,by:c?c.textContent.trim():'',dur:isFinite(v.duration)?v.duration:0}})()")
 PLAYING = ("(()=>{const id=" + VIDEO_ID + ",v=document.querySelector('video');if(!id||!v)return null;"
            "return{id,pos:v.currentTime,dur:isFinite(v.duration)?v.duration:0,playing:!v.paused&&!v.ended&&v.readyState>2,ad:!!document.querySelector('.ad-showing')}})()")
+
+
+HEARING = None  # what is listening to the video right now
 
 
 def hear_words(sound, start, job):
@@ -955,11 +979,9 @@ def hear_words(sound, start, job):
 def start_hearing(job, dur, tell):
     """Live captions for the video, unless its words are already there."""
     job["dur"] = dur
-    if job.get("mine") or job["lrc"] and not job.get("heard"):
-        return None
-    if job.get("heard") and dur and sum(b - a for a, b in job["heard"]) > dur * 0.95:
-        return None
+    known = job.get("mine") or job["lrc"] and not job.get("heard") or job.get("heard") and dur and sum(b - a for a, b in job["heard"]) > dur * 0.95
     from hear import Hear
+    global HEARING
     saved = [time.monotonic()]
 
     def show(words, until, late, note):
@@ -973,8 +995,11 @@ def start_hearing(job, dur, tell):
             save_lrc(job)
         tell({"id": job["hash"], "lrc": job["lrc"], "until": until, "late": round(late, 1), "note": note, "share": round(hearing.share() * 100)})
 
-    hearing = Hear(lambda sound, start: hear_words(sound, start, job), show, job["words"], job.get("heard") or [], dur)
+    hearing = Hear(lambda sound, start: hear_words(sound, start, job), show, job["words"], job.get("heard") or [], dur, writing=not known)
+    HEARING = hearing
     hearing.go()
+    if known:  # only the moving bars need the sound
+        return hearing
     threading.Thread(target=lambda: (hearing.threads[1].join(), job["lrc"] and not job.get("mine") and save_lrc(job)), daemon=True).start()
     return hearing
 
@@ -1068,7 +1093,17 @@ def main():
         return
     CACHE.mkdir(parents=True, exist_ok=True)
     if sys.stdout is None or "--log" in sys.argv:  # pythonw has no console
+        for name in ("log", "crash"):  # keep the ones from last time, in case it stopped by itself
+            try:
+                (DATA / f"{name}.txt").replace(DATA / f"{name}-last.txt")
+            except OSError:
+                pass
         sys.stdout = sys.stderr = open(DATA / "log.txt", "w", encoding="utf-8", buffering=1)
+        try:
+            import faulthandler
+            faulthandler.enable(open(DATA / "crash.txt", "w"))
+        except Exception:
+            traceback.print_exc()
     TMP = tempfile.mkdtemp(prefix="lyricwallpaper-")
     atexit.register(shutil.rmtree, TMP, ignore_errors=True)
     web = ThreadingHTTPServer(("127.0.0.1", 0), Web)

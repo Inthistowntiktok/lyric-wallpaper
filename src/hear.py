@@ -13,7 +13,7 @@ RATE = 16000
 class Hear:
     """words(sound, start) -> [[word, start, end], ...]; show(words, until, late, note) is called as they are heard."""
 
-    def __init__(self, words, show, heard=(), done=(), dur=0, make_ear=None):
+    def __init__(self, words, show, heard=(), done=(), dur=0, make_ear=None, writing=True):
         if make_ear is None:
             from live import Ear as make_ear
         self.words, self.show, self.make_ear, self.dur = words, show, make_ear, dur
@@ -21,8 +21,9 @@ class Hear:
         self.at = None  # (place in the video, our clock, moving)
         self.stop, self.lock = threading.Event(), threading.Lock()
         self.buf, self.start, self.closed = np.zeros(0, np.float32), 0.0, []
-        self.quiet, self.late = 0.0, 3.0
-        self.threads = [threading.Thread(target=self.run, args=(f,), daemon=True) for f in (self.catch, self.write)]
+        self.quiet, self.late, self.writing = 0.0, 3.0, writing
+        self.last, self.last_at = np.zeros(1024, np.float32), 0.0
+        self.threads = [threading.Thread(target=self.run, args=(f,), daemon=True) for f in ((self.catch, self.write) if writing else (self.catch,))]
 
     def go(self):
         for t in self.threads:
@@ -31,6 +32,10 @@ class Hear:
     def tell(self, pos, moving):
         """Where the video is right now, from the video's own page."""
         self.at = (float(pos), time.monotonic(), bool(moving))
+
+    def bars(self):
+        from live import bands
+        return bands(self.last) if time.monotonic() - self.last_at < 0.25 else [0] * 48
 
     def share(self):
         return sum(b - a for a, b in self.ranges) / self.dur if self.dur else 0.0
@@ -48,11 +53,15 @@ class Hear:
 
     def catch(self):
         """Collect the sound, filed by its place in the video."""
-        ear, checked = self.make_ear(), time.monotonic()
+        if self.stop.is_set():
+            return
+        ear, checked = self.make_ear(), time.monotonic()  # the only place that opens the sound for a video
         try:
             while not self.stop.is_set():
                 for at, block in ear.read():
-                    self.add(at, block)
+                    self.last, self.last_at = np.concatenate([self.last, block])[-1024:], at
+                    if self.writing:
+                        self.add(at, block)
                 if time.monotonic() - checked > 3:
                     checked = time.monotonic()
                     if ear.moved():

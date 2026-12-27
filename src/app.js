@@ -126,7 +126,7 @@ window.watchVideo=v=>{
   wall.live({song:{id:v.key,title:v.title,artist:v.by,dur:v.dur,lrc:v.lrc},art:v.saved?'/cover?id='+v.key+'&key='+encodeURIComponent(key):null});
   wall.late(0);wall.say(v.lrc?'Playing '+v.title+'.':v.listening?'Listening. The first time, words show up a few seconds late.':'No lyrics for this one yet. Click Add lyrics.');
   if(!v.lrc&&waiting){$('fixed').value=waiting;waiting='';$('dfix').showModal()}
-  if(!ears){ears=new EventSource('/live?key='+encodeURIComponent(key));ears.onmessage=e=>{const d=JSON.parse(e.data);if(d.b)window.livelyAudioListener(d.b.map(n=>n/100));if(d.end||d.err)closeEars()};ears.onerror=closeEars}  // only for the moving bars
+  if(!ears){ears=new EventSource('/bars?key='+encodeURIComponent(key));ears.onmessage=e=>window.livelyAudioListener(JSON.parse(e.data).map(n=>n/100));ears.onerror=closeEars}  // for the moving bars
   if(!same)follow(0);
 };
 window.heardWords=d=>{  // words made on this PC while the video plays

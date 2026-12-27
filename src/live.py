@@ -66,12 +66,19 @@ class Player:
                 s.try_change_playback_position_async(int(max(pos, 0) * 10_000_000)).get()
 
 
+SOUND = threading.RLock()  # the sound library crashes if two threads open or close it at the same moment
+
+
 class Ear:
     """The sound going to the speakers, as 16 kHz mono blocks."""
 
     def __init__(self):
         import av
         import pyaudiowpatch as pa
+        with SOUND:
+            self.open(av, pa)
+
+    def open(self, av, pa):
         self.blocks, self.av, self.pa = queue.Queue(maxsize=400), av, pa.PyAudio()
         dev = self.pa.get_default_wasapi_loopback()
         self.name, self.rate, self.ch = dev["name"], int(dev["defaultSampleRate"]), max(int(dev["maxInputChannels"]), 1)
@@ -102,16 +109,18 @@ class Ear:
     def moved(self):
         """True when Windows switched to other speakers or headphones."""
         try:
-            return self.pa.get_default_wasapi_loopback()["name"] != self.name
+            with SOUND:
+                return self.pa.get_default_wasapi_loopback()["name"] != self.name
         except Exception:
             return False
 
     def close(self):
-        for step in (self.stream.stop_stream, self.stream.close, self.pa.terminate):
-            try:
-                step()
-            except Exception:
-                pass
+        with SOUND:
+            for step in (self.stream.stop_stream, self.stream.close, self.pa.terminate):
+                try:
+                    step()
+                except Exception:
+                    pass
 
 
 def key_of(title, artist):
