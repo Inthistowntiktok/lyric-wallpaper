@@ -39,6 +39,23 @@ def load_model(gpu=None):
     return WhisperModel("large-v3-turbo", device="cpu", compute_type="int8"), False
 
 
+def join_words(segs):
+    words = []
+    for s in segs:
+        for w in s.words or []:
+            t = re.sub(r"[<>\[\]\s]+", " ", w.word).strip()
+            if not t:
+                continue
+            last = words[-1] if words else None
+            # languages without spaces are heard in small pieces: put Latin words and loose marks back together
+            if last and TIGHT.search(s.text) and not w.word[:1].isspace() and (LATIN.match(t) and LATIN.search(last[0][-1]) or not re.search(r"\w", t) or unicodedata.category(t[0])[0] == "M"):
+                last[0], last[2] = last[0] + t, float(w.end)
+            else:
+                words.append([t, float(w.start), float(w.end)])
+        words.append(None)
+    return words
+
+
 def listen(path, job):
     """Return [[word, start, end], ...] with None between phrases. path can also be sound already in memory."""
     global MODEL
@@ -52,20 +69,13 @@ def listen(path, job):
             segs, info = MODEL[0].transcribe(path if hasattr(path, "dtype") else str(path), beam_size=5, language=None if lang == "auto" else lang, word_timestamps=True,
                                              language_detection_segments=5, language_detection_threshold=0.6,
                                              condition_on_previous_text=False, hallucination_silence_threshold=2)
-            job["lang"], words = info.language, []
-            for s in segs:
-                for w in s.words or []:
-                    t = re.sub(r"[<>\[\]\s]+", " ", w.word).strip()
-                    if not t:
-                        continue
-                    last = words[-1] if words else None
-                    # languages without spaces are heard in small pieces: put Latin words and loose marks back together
-                    if last and TIGHT.search(s.text) and not w.word[:1].isspace() and (LATIN.match(t) and LATIN.search(last[0][-1]) or not re.search(r"\w", t) or unicodedata.category(t[0])[0] == "M"):
-                        last[0], last[2] = last[0] + t, float(w.end)
-                    else:
-                        words.append([t, float(w.start), float(w.end)])
-                words.append(None)
-                job["progress"] = min(0.99, s.end / max(info.duration, 1))
+            job["lang"] = info.language
+
+            def told(segs):
+                for g in segs:
+                    job["progress"] = min(0.99, g.end / max(info.duration, 1))
+                    yield g
+            words = join_words(told(segs))
             return words
         except Exception:
             traceback.print_exc()
@@ -236,7 +246,7 @@ def safe(name):
 def save_lrc(job):
     LYRICS.mkdir(parents=True, exist_ok=True)
     (LYRICS / (safe(job["name"]) + ".lrc")).write_text(job["lrc"], encoding="utf-8")
-    (CACHE / (job["hash"] + ".json")).write_text(json.dumps({k: job[k] for k in ("words", "lrc", "env", "lang") if k in job}), encoding="utf-8")
+    (CACHE / (job["hash"] + ".json")).write_text(json.dumps({k: job[k] for k in ("words", "lrc", "env", "lang", "heard", "mine") if k in job}), encoding="utf-8")
 
 
 # ---------- picture search
@@ -575,14 +585,22 @@ class Web(BaseHTTPRequestHandler):
                     job.update(state="work", msg="Waiting", progress=0)
                     threading.Thread(target=run, args=(job,), kwargs={"path": job["path"], "again": True}, daemon=True).start()
                     return self.reply({"id": data["id"]})
-                raise ValueError("Open the song's file again, then try this.")
+                if not job["hash"].startswith("yt-"):
+                    raise ValueError("Open the song's file again, then try this.")
+                for f in (LYRICS / (safe(job["name"]) + ".lrc"), CACHE / (job["hash"] + ".json")):
+                    f.unlink(missing_ok=True)
+                job.update(words=[], lrc="", heard=[], mine=False)
+                return self.reply({"live": True})
             if u.path == "/fix":
                 job = JOBS[data["id"]]
                 text = str(data["text"])[:60000]
+                if job["hash"].startswith("yt-") and job.get("heard") and not data.get("timed") and sum(b - a for a, b in job["heard"]) < (job.get("dur") or 0) * 0.85:
+                    raise ValueError("Let the song play to the end once, so the app has heard all of it. Then fix the words.")
                 if data.get("timed") or len(re.findall(r"(?m)^\s*\[\d+:\d+(?:\.\d+)?\]\s*\S", text)) >= 5:  # already timed
                     job["lrc"] = text
                 else:
                     job["lrc"] = to_lrc(align(text, job["words"]), job["name"], job.get("lang"))
+                job["mine"] = True
                 save_lrc(job)
                 return self.reply({"lrc": job["lrc"]})
         except (LookupError, TypeError, ValueError) as e:
@@ -865,11 +883,24 @@ class WebSearch:
         by = re.sub(r"\s*- Topic$|VEVO$", "", str(info["by"] or "")).strip()[:120]
         key = "yt-" + info["id"]
         job = live_find(title, by, key)
+        self.quiet()
+        self.hearing = start_hearing(job, info["dur"] or 0, lambda d: self.main.run_js("heardWords(" + json.dumps(d) + ")"))
         self.main.run_js("watchVideo(" + json.dumps({"id": info["id"], "key": key, "title": title, "by": by, "dur": info["dur"] or 0,
-                                                     "lrc": job["lrc"], "saved": (CACHE / (key + ".cover")).exists()}) + ")")
+                                                     "lrc": job["lrc"], "listening": bool(self.hearing), "saved": (CACHE / (key + ".cover")).exists()}) + ")")
 
     def playing(self):
-        return self.pane.run_js(PLAYING) if self.pane else None
+        now = self.pane.run_js(PLAYING) if self.pane else None
+        if now and self.hearing:
+            self.hearing.tell(now["pos"], now["playing"] and not now["ad"])
+        return now
+
+    hearing = None
+
+    def quiet(self):
+        """Stop listening and keep the words heard so far."""
+        if self.hearing:
+            self.hearing.stop.set()
+            self.hearing = None
 
     def control(self, what, pos=0):
         if self.pane and what in ("toggle", "play", "seek"):
@@ -878,6 +909,8 @@ class WebSearch:
             self.pane.run_js("(()=>{const v=document.querySelector('video');if(v&&!document.querySelector('.ad-showing')){" + act + "}})()")
 
     def zoom(self, size):
+        if size >= 1:
+            self.quiet()
         if self.pane:
             self.pane.zoom(min(1.0, max(0.25, float(size))))
             if size < 1:
@@ -890,6 +923,60 @@ VIDEO = ("(()=>{const id=" + VIDEO_ID + ",v=document.querySelector('video');if(!
          "return{id,title:document.title,by:c?c.textContent.trim():'',dur:isFinite(v.duration)?v.duration:0}})()")
 PLAYING = ("(()=>{const id=" + VIDEO_ID + ",v=document.querySelector('video');if(!id||!v)return null;"
            "return{id,pos:v.currentTime,dur:isFinite(v.duration)?v.duration:0,playing:!v.paused&&!v.ended&&v.readyState>2,ad:!!document.querySelector('.ad-showing')}})()")
+
+
+def hear_words(sound, start, job):
+    """One short piece of sound to words. Works like listen(), for a few seconds at a time."""
+    global MODEL
+    with LOCK:
+        if MODEL is None:
+            MODEL = load_model()
+        for attempt in range(2):
+            try:
+                lang = song_language()
+                if lang == "auto":
+                    lang = job.get("lang") or "auto"  # once it is sure, it stops guessing
+                segs, info = MODEL[0].transcribe(sound, beam_size=5 if MODEL[1] else 1, language=None if lang == "auto" else lang, word_timestamps=True,
+                                                 condition_on_previous_text=False, hallucination_silence_threshold=2)
+                segs = list(segs)
+                break
+            except Exception:
+                if attempt or not MODEL[1]:
+                    raise
+                traceback.print_exc()
+                MODEL = load_model(False)  # graphics card failed: use the processor
+    if info.language_probability > 0.7:
+        job["lang"] = info.language
+    # music without singing makes the model guess: leave out what it was unsure of
+    segs = [s for s in segs if s.avg_logprob > (-0.4 if s.no_speech_prob > 0.6 else -1.0)]
+    return [[w, a + start, b + start] for w, a, b in filter(None, join_words(segs))]
+
+
+def start_hearing(job, dur, tell):
+    """Live captions for the video, unless its words are already there."""
+    job["dur"] = dur
+    if job.get("mine") or job["lrc"] and not job.get("heard"):
+        return None
+    if job.get("heard") and dur and sum(b - a for a, b in job["heard"]) > dur * 0.95:
+        return None
+    from hear import Hear
+    saved = [time.monotonic()]
+
+    def show(words, until, late, note):
+        if job.get("mine"):
+            return
+        job["words"], job["heard"] = words, hearing.ranges
+        lines = to_lines(words)
+        job["lrc"] = to_lrc(lines, job["name"], job.get("lang")) if lines else ""
+        if lines and time.monotonic() - saved[0] > 10:
+            saved[0] = time.monotonic()
+            save_lrc(job)
+        tell({"id": job["hash"], "lrc": job["lrc"], "until": until, "late": round(late, 1), "note": note, "share": round(hearing.share() * 100)})
+
+    hearing = Hear(lambda sound, start: hear_words(sound, start, job), show, job["words"], job.get("heard") or [], dur)
+    hearing.go()
+    threading.Thread(target=lambda: (hearing.threads[1].join(), job["lrc"] and not job.get("mine") and save_lrc(job)), daemon=True).start()
+    return hearing
 
 
 

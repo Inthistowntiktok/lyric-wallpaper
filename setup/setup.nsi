@@ -6,7 +6,7 @@ ManifestDPIAware true
 !include LogicLib.nsh
 !include WinMessages.nsh
 !define NAME "Lyric Wallpaper"
-!define VERSION "1.14"
+!define VERSION "1.15"
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\LyricWallpaper"
 ; a complete, self-contained Python (python-build-standalone). It stays inside the app's folder.
 !define PYTHON_URL "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16%2B20261215-x86_64-pc-windows-msvc-install_only_stripped.tar.gz"
@@ -76,7 +76,7 @@ Section
   InitPluginsDir
   SetOutPath $INSTDIR
   SetDetailsPrint none
-  File "../src/app.py" "../src/live.py" "../src/app.js" "../src/index.html" "../src/worlds.js" "../LICENSES.txt" "../LICENSE"
+  File "../src/app.py" "../src/live.py" "../src/hear.py" "../src/app.js" "../src/index.html" "../src/worlds.js" "../LICENSES.txt" "../LICENSE"
   SetOutPath $PLUGINSDIR
   File "build/install.py" "build/pictures.txt" "build/LyricWallpaper.exe" "build/proxy_tools-0.1.0-py3-none-any.whl"
   SetDetailsPrint both

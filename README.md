@@ -8,7 +8,7 @@ Download it from the website. It needs Windows 10 or 11 (64-bit) and about 10 GB
 
 ## What is here
 
-- `src`: the app. `app.py` is the program, `live.py` follows songs in other apps, `index.html`, `app.js` and `worlds.js` are the screen, and `worlds` holds the planet maps.
+- `src`: the app. `app.py` is the program, `live.py` follows songs in other apps, `hear.py` writes the words of a YouTube video while it plays, `index.html`, `app.js` and `worlds.js` are the screen, and `worlds` holds the planet maps.
 - `setup`: the setup program, the script it runs, and the small launcher.
 - `site`: the website.
 - `build.sh`: builds the setup file.

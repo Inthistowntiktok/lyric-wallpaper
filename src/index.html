@@ -507,17 +507,17 @@ const gr=document.createElement('canvas');gr.width=gr.height=160;{const q=gr.get
 const grain=x.createPattern(gr,'repeat');
 
 // ---- loop
-let shownAt=0;
+let shownAt=0,lateBy=0,lateFrom=1e9;
 function frame(now){
   const dt=Math.min(.1,(now-last)/1000);last=now;
   if(hasSong)clock=audio.currentTime;
   else if(ext.on)clock=ext.pos+(ext.playing?(now-ext.at)/1000:0);
   else if(playing){clock+=dt;if(clock>(lines.at(-1)?.end??30)+1)clock=0}
-  const t=clock-offset;beat=Math.max(level(clock),beat*.9);hearNow();
+  const late=ext.live&&lateBy&&clock>lateFrom-1.5?lateBy:0,t=clock-offset-late;beat=Math.max(level(clock),beat*.9);hearNow();
   let i=lines.findLastIndex(l=>l.t<=t);
   if(now-shownAt>200){shownAt=now;showTime()}
   const l=lines[i],look=looks[mixFor(Math.max(i,0))];
-  if(world!=='mix'){edgeOn=true;drawPlanet(l,clock,beat);edgeOn=false;if(!isReal){x.fillStyle=grain;x.fillRect(0,0,W,H)}return requestAnimationFrame(frame)}
+  if(world!=='mix'){edgeOn=true;drawPlanet(l,clock-late,beat);edgeOn=false;if(!isReal){x.fillStyle=grain;x.fillRect(0,0,W,H)}return requestAnimationFrame(frame)}
   look.bg(clock,beat);
   if(l&&t<l.end){const said=l.words.filter(w=>w.t<=t);if(said.length){const hot=popSet(l).has(said.length-1);grow=ink.loud?.62+.5*sizeOf(loudOf(l,said.length-1)):1;tone=c=>hot&&(ink.pop||ink.main)?popCol():ink.main||c;look.fg(said.map(w=>w.w),t-said.at(-1).t,clock,beat)}}
   x.fillStyle=grain;x.fillRect(0,0,W,H);
@@ -671,7 +671,7 @@ addEventListener('dragover',e=>e.preventDefault());
 addEventListener('drop',e=>{e.preventDefault();const fs=[...e.dataTransfer.files],ly=fs.filter(f=>!/^(audio|image)\//.test(f.type));if(ly.length)loadLrc(ly);for(const f of fs)f.type.startsWith('audio/')?loadSong(f):f.type.startsWith('image/')&&loadCover(f)});
 showPlay();
 Object.values(F).forEach(f=>document.fonts.load(f).catch(()=>{}));
-window.wall={say,live(o){  // follow another player
+window.wall={say,late(by,until){lateBy=by||0;lateFrom=until??1e9},live(o){  // follow another player
     if(!o){ext.on=ext.live=false;return}
     if(!ext.live){if(hasSong){audio.pause();hasSong=false}ext.live=true}
     if('song'in o){

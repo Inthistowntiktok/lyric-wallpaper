@@ -23,7 +23,7 @@ document.body.insertAdjacentHTML('beforeend',`<div id="work" role="status" hidde
 <dialog id="dfix" class="sheet wide"><header><h2>Fix words</h2>${X}</header><div class="in"><p class="note">Paste lyrics you have the right to use. For a song you added, the timing moves onto them. For a video or another app, you tap along once.</p><form method="dialog"><textarea id="fixed" aria-label="Correct lyrics" placeholder="Paste lyrics here"></textarea><div class="end"><button class="pill go" value="ok">Match them up</button></div></form></div></dialog>
 <dialog id="dpic" class="sheet wide"><header><h2>Find a cover</h2>${X}</header><div class="in"><p class="note">Freely licensed pictures from Openverse and Wikimedia Commons.</p><form id="pform" class="find"><input id="pq" type="search" aria-label="Search for" placeholder="Mountains, neon, a cat"><button class="pill go">Search</button></form><p id="pnote" class="note" role="status"></p><div id="pics" class="grid"></div></div></dialog>`);
 document.body.insertAdjacentHTML('beforeend',`<section id="pane" aria-label="Web" hidden><div class="ptop"><button class="pill go" id="pdone">Done</button><button class="ib" id="pback" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button><button class="ib" id="pfwd" aria-label="Forward"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button><form id="wform" class="find"><input id="wq" type="search" aria-label="Search the web or type an address" placeholder="Search or type an address"></form></div>
-<div class="ptop"><div class="seg" id="wkind"></div><span class="grow" id="wnote" role="status"></span><button class="pill" id="ulyr">Use lyrics</button><button class="pill" id="upic">Use picture</button><button class="pill" id="uvid">Play video</button></div><div id="webbox"></div></section>`);
+<div class="ptop"><div class="seg" id="wkind"></div><span class="grow" id="wnote" role="status"></span><button class="pill" id="ulyr">Use lyrics</button><button class="pill" id="upic">Use picture</button><button class="pill go" id="uvid">Play video</button></div><div id="webbox"></div></section>`);
 const row=(list,t,small,color,path,fn)=>{$(list).insertAdjacentHTML('beforeend',`<button class="row"><i style="--c:${color}"><svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg></i><span>${t}${small?`<small>${small}</small>`:''}</span>${chev}</button>`);$(list).lastChild.onclick=()=>{sheets();fn()}};
 const sheets=()=>document.querySelectorAll('dialog[open]').forEach(d=>d.close());
 row('lpic','Find a cover','Free pictures to use','#32ade6','<circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/>',()=>{$('dpic').showModal();$('pq').select()});
@@ -40,7 +40,7 @@ const plainText=t=>t.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'');
 $('lq').oninput=()=>{const q=plainText($('lq').value.trim());for(const b of $('langs').children)b.hidden=!!q&&!plainText(b.querySelector('span').textContent).includes(q)};
 function showLang(){for(const b of $('langs').children)b.setAttribute('aria-pressed',b.dataset.l===lang);const s=$('rlang')?.querySelector('small');if(s)s.textContent=langName()}
 $('langs').onclick=e=>{const b=e.target.closest('button');if(!b)return;lang=b.dataset.l;showLang();savePrefs({lang});wall.say('Songs you add now are heard in: '+langName()+'.')};
-const openLang=()=>{$('lq').value='';$('lq').oninput();$('lagain').hidden=!id||!!es||!!vid;showLang();$('dlang').showModal()};
+const openLang=()=>{$('lq').value='';$('lq').oninput();$('lagain').hidden=!id||!!es;showLang();$('dlang').showModal()};
 const api2=()=>window.pywebview?.api;
 const box=()=>{const b=$('webbox').getBoundingClientRect(),d=devicePixelRatio;return[b.left*d,b.top*d,b.width*d,b.height*d].map(Math.round)};
 const YT='https://www.youtube.com/';
@@ -55,7 +55,7 @@ async function webGo(q){
 }
 function webKind(i){
   kindNow=i;[...$('wkind').children].forEach((b,j)=>b.setAttribute('aria-pressed',i===j));
-  if(!i)return webGo(YT);
+  if(!i){webGo(YT);if(api2()?.search)$('wnote').textContent='Open a song, then click Play video.';return}
   const base=wall.now();if(base)webGo(base+' '+KINDS[i][1]);
   else{if(api2()?.search)$('pane').hidden=false;$('wq').value='';$('wq').focus();$('wnote').textContent='Type a song and artist, then press Enter.'}
 }
@@ -71,10 +71,11 @@ new ResizeObserver(()=>{if(!$('pane').hidden)api2()?.place?.(box())}).observe($(
 row('lsong','Song language','English','#ff9f0a','<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5.500 5 12.500 0 18M12 3c-5 5.500-5 12.500 0 18"/>',openLang);$('lsong').lastChild.id='rlang';
 row('lagain','Listen to this song again','Uses the language you picked and replaces the words it has now','#30d158','<path d="M4 12a8 8 0 1 0 3-6.200M4 4v5h5"/>',async()=>{
   const n=id;try{const j=await api('/again',{method:'POST',body:JSON.stringify({id:n})});
+    if(j.live)return hearAgain();
     go(async()=>j,'Listening again')}catch(e){fail(e.message)}
 });
 const glass='<circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/>';
-row('lsong','Search the web','YouTube, lyrics, covers and more','#5e5ce6',glass,openWeb);
+row('lsong','Find a song on YouTube','Open a song and click Play video. The words write themselves.','#5e5ce6',glass,openWeb);
 $('lpic').insertAdjacentHTML('beforebegin','<div class="list" id="ltop"></div>');row('ltop','Search the web','YouTube, lyrics, covers and more','#5e5ce6',glass,openWeb);
 document.querySelector('#dfix .end').insertAdjacentHTML('afterbegin','<button type="button" class="pill" id="wfix">Search for lyrics</button>');
 $('wfix').onclick=()=>{sheets();web()};
@@ -123,10 +124,17 @@ for(const d of document.querySelectorAll('dialog'))new MutationObserver(placeMin
 window.watchVideo=v=>{
   if(es)stopLive();sheets();const same=vid;vid=v;id=v.key;lastPos=0;$('pane').hidden=true;$('work').hidden=true;$('mini').hidden=false;$('mlyr').textContent=v.lrc?'Fix lyrics':'Add lyrics';placeMini();
   wall.live({song:{id:v.key,title:v.title,artist:v.by,dur:v.dur,lrc:v.lrc},art:v.saved?'/cover?id='+v.key+'&key='+encodeURIComponent(key):null});
-  wall.say(v.lrc?'Playing '+v.title+'.':'No lyrics for this one yet. Click Add lyrics.');
+  wall.late(0);wall.say(v.lrc?'Playing '+v.title+'.':v.listening?'Listening. The first time, words show up a few seconds late.':'No lyrics for this one yet. Click Add lyrics.');
   if(!v.lrc&&waiting){$('fixed').value=waiting;waiting='';$('dfix').showModal()}
   if(!ears){ears=new EventSource('/live?key='+encodeURIComponent(key));ears.onmessage=e=>{const d=JSON.parse(e.data);if(d.b)window.livelyAudioListener(d.b.map(n=>n/100));if(d.end||d.err)closeEars()};ears.onerror=closeEars}  // only for the moving bars
   if(!same)follow(0);
+};
+window.heardWords=d=>{  // words made on this PC while the video plays
+  if(!vid||d.id!==vid.key||tap)return;
+  if(d.note)return wall.say(d.note);
+  vid.lrc=d.lrc;$('mlyr').textContent=d.lrc?'Fix lyrics':'Add lyrics';wall.words(d.lrc);
+  if(d.late<=9)wall.late(d.late,d.until);else wall.late(0);
+  $('msg').textContent=d.late>9?'Learning the words: '+d.share+'%. They will be in time when you play this again.':d.lrc?'Heard '+d.share+'% of the song. Next time the words are right on time.':'Listening for words.';
 };
 const closeEars=()=>{ears?.close();ears=null};
 async function follow(missed){
@@ -139,10 +147,11 @@ async function follow(missed){
   setTimeout(follow,350,s?0:missed+1);
 }
 function endVideo(keepOpen,msg){
-  if(!vid)return;vid=null;id='';endTap();closeEars();$('mini').hidden=true;wall.live(null);api2()?.zoom(1);
+  if(!vid)return;vid=null;id='';endTap();closeEars();$('mini').hidden=true;wall.late(0);wall.live(null);api2()?.zoom(1);
   if(!keepOpen)api2()?.hide();if(msg!==undefined||!keepOpen)wall.say(msg||'Video stopped.');
 }
 $('mstop').onclick=()=>endVideo();
+const hearAgain=()=>{wall.words('');wall.late(0);window.appLive('seek',0);api2().use('video')};
 $('mbig').onclick=()=>{endVideo(true);$('pane').hidden=false;requestAnimationFrame(()=>api2().place(box()))};
 $('mlyr').onclick=()=>$('dfix').showModal();
 // ---- tap along: give plain lyrics their times by hand
@@ -218,7 +227,7 @@ $('look').addEventListener('change',()=>savePrefs({look:$('look').value}));
 window.appSong=f=>go(()=>api('/song',{method:'POST',body:f,headers:{'X-Name':encodeURIComponent(f.name)}}),'Opening '+f.name);
 $('dfix').onclose=async()=>{
   const text=$('fixed').value;if($('dfix').returnValue!=='ok'||!text.trim())return;$('dfix').returnValue='';
-  if((es||vid)&&(text.match(/^\s*\[\d+:\d+(\.\d+)?\]\s*\S/gm)||[]).length<5)return tapAlong(text);
+  if((es||vid&&!vid.lrc)&&(text.match(/^\s*\[\d+:\d+(\.\d+)?\]\s*\S/gm)||[]).length<5)return tapAlong(text);
   try{const j=await api('/fix',{method:'POST',body:JSON.stringify({id,text})});wall.words(j.lrc);wall.say('Words fixed and saved.');$('fixed').value=''}catch(e){fail(e.message)}
 };
 let isFull=false;
